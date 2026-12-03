@@ -401,9 +401,9 @@ private fun NexoraDashboard() {
                         Text(if (centralSnapshot.feedVerified) "LIVE CANDLES" else "STALE / NOT LIVE", color = if (centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("1m", "5m").forEach { tf ->
+                        listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "2h", "4h", "1D").forEach { tf ->
                             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                Text(tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (tf == "1D") "Daily" else tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
