@@ -21,7 +21,7 @@ import kotlin.math.min
  */
 class UpstoxWebSocketMarketDataFeed(
     private val onStatus: (String) -> Unit,
-    private val onVerifiedTick: (price: Double, exchangeTimeMs: Long, receivedAtMs: Long) -> Unit
+    private val onVerifiedTick: (instrumentKey: String, price: Double, exchangeTimeMs: Long, receivedAtMs: Long) -> Unit
 ) : Closeable {
     companion object {
         private const val WS_ENDPOINT =
@@ -56,13 +56,16 @@ class UpstoxWebSocketMarketDataFeed(
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 try {
-                    val tick = UpstoxV3BinaryDecoder.decodeNiftyIndexTick(bytes.toByteArray()) ?: return
+                    val ticks = UpstoxV3BinaryDecoder.decodeInstrumentTicks(bytes.toByteArray())
                     val receivedAt = System.currentTimeMillis()
-                    if (tick.price <= 0.0 || !tick.price.isFinite()) return
-                    // Exchange timestamp must be recent and not materially in the future.
-                    if (receivedAt - tick.exchangeTimeMs !in -5_000L..60_000L) return
-                    onVerifiedTick(tick.price, tick.exchangeTimeMs, receivedAt)
-                    onStatus("LIVE • NIFTY WEBSOCKET")
+                    var accepted = 0
+                    ticks.forEach { tick ->
+                        if (tick.price <= 0.0 || !tick.price.isFinite()) return@forEach
+                        if (receivedAt - tick.exchangeTimeMs !in -5_000L..60_000L) return@forEach
+                        onVerifiedTick(tick.instrumentKey, tick.price, tick.exchangeTimeMs, receivedAt)
+                        accepted++
+                    }
+                    if (accepted > 0) onStatus("LIVE • VERIFIED UPSTOX TICKS")
                 } catch (_: Exception) {
                     onStatus("INVALID WEBSOCKET FRAME")
                 }
@@ -102,18 +105,17 @@ class UpstoxWebSocketMarketDataFeed(
     }
 }
 
-private data class UpstoxIndexTick(val price: Double, val exchangeTimeMs: Long)
+private data class UpstoxInstrumentTick(val instrumentKey: String, val price: Double, val exchangeTimeMs: Long)
 
-/** Minimal bounded protobuf wire decoder for the official Upstox V3 FeedResponse schema. */
+/** Bounded protobuf decoder for Upstox V3 FeedResponse map entries and index/market full feeds. */
 private object UpstoxV3BinaryDecoder {
-    fun decodeNiftyIndexTick(bytes: ByteArray): UpstoxIndexTick? {
+    fun decodeInstrumentTicks(bytes: ByteArray): List<UpstoxInstrumentTick> {
         val root = ProtoReader(bytes)
+        val ticks = mutableListOf<UpstoxInstrumentTick>()
         while (!root.exhausted()) {
             val tag = root.varint().toInt()
             if (tag == 0) break
-            val field = tag ushr 3
-            val wire = tag and 7
-            if (field == 2 && wire == 2) {
+            if ((tag ushr 3) == 2 && (tag and 7) == 2) {
                 val entry = ProtoReader(root.bytes())
                 var key = ""
                 var feedBytes: ByteArray? = null
@@ -126,57 +128,62 @@ private object UpstoxV3BinaryDecoder {
                         else -> entry.skip(entryTag and 7)
                     }
                 }
-                if (key == "NSE_INDEX|Nifty 50" && feedBytes != null) {
-                    return parseIndexFeed(feedBytes!!)
-                }
-            } else root.skip(wire)
+                val feed = feedBytes ?: continue
+                val tick = parseFeed(feed) ?: continue
+                if (key.isNotBlank()) ticks += UpstoxInstrumentTick(key, tick.first, tick.second)
+            } else root.skip(tag and 7)
         }
-        return null
+        return ticks
     }
 
-    private fun parseIndexFeed(bytes: ByteArray): UpstoxIndexTick? {
+    private fun parseFeed(bytes: ByteArray): Pair<Double, Long>? {
         val feed = ProtoReader(bytes)
         while (!feed.exhausted()) {
             val tag = feed.varint().toInt()
             if (tag == 0) break
-            if ((tag ushr 3) == 2 && (tag and 7) == 2) {
-                val full = ProtoReader(feed.bytes())
-                while (!full.exhausted()) {
-                    val fullTag = full.varint().toInt()
-                    if (fullTag == 0) break
-                    if ((fullTag ushr 3) == 2 && (fullTag and 7) == 2) {
-                        return parseIndexFullFeed(full.bytes())
-                    }
-                    full.skip(fullTag and 7)
-                }
-            } else feed.skip(tag and 7)
+            when {
+                (tag ushr 3) == 1 && (tag and 7) == 2 -> return parseLtpc(feed.bytes())
+                (tag ushr 3) == 2 && (tag and 7) == 2 -> return parseFullFeed(feed.bytes())
+                else -> feed.skip(tag and 7)
+            }
         }
         return null
     }
 
-    private fun parseIndexFullFeed(bytes: ByteArray): UpstoxIndexTick? {
-        val index = ProtoReader(bytes)
-        var ltp: Double? = null
-        var ltt: Long? = null
-        while (!index.exhausted()) {
-            val tag = index.varint().toInt()
+    private fun parseFullFeed(bytes: ByteArray): Pair<Double, Long>? {
+        val full = ProtoReader(bytes)
+        while (!full.exhausted()) {
+            val tag = full.varint().toInt()
             if (tag == 0) break
-            if ((tag ushr 3) == 1 && (tag and 7) == 2) {
-                val ltpc = ProtoReader(index.bytes())
-                while (!ltpc.exhausted()) {
-                    val ltpcTag = ltpc.varint().toInt()
-                    if (ltpcTag == 0) break
-                    when {
-                        (ltpcTag ushr 3) == 1 && (ltpcTag and 7) == 1 -> ltp = ltpc.fixed64()
-                        (ltpcTag ushr 3) == 2 && (ltpcTag and 7) == 0 -> ltt = ltpc.varint()
-                        else -> ltpc.skip(ltpcTag and 7)
-                    }
+            if ((tag and 7) == 2 && ((tag ushr 3) == 1 || (tag ushr 3) == 2)) {
+                val fullMarket = ProtoReader(full.bytes())
+                while (!fullMarket.exhausted()) {
+                    val marketTag = fullMarket.varint().toInt()
+                    if (marketTag == 0) break
+                    if ((marketTag ushr 3) == 1 && (marketTag and 7) == 2) return parseLtpc(fullMarket.bytes())
+                    fullMarket.skip(marketTag and 7)
                 }
-            } else index.skip(tag and 7)
+            } else full.skip(tag and 7)
         }
-        val price = ltp ?: return null
-        val timestamp = ltt ?: return null
-        return UpstoxIndexTick(price, timestamp)
+        return null
+    }
+
+    private fun parseLtpc(bytes: ByteArray): Pair<Double, Long>? {
+        val ltpc = ProtoReader(bytes)
+        var price: Double? = null
+        var timestamp: Long? = null
+        while (!ltpc.exhausted()) {
+            val tag = ltpc.varint().toInt()
+            if (tag == 0) break
+            when {
+                (tag ushr 3) == 1 && (tag and 7) == 1 -> price = ltpc.fixed64()
+                (tag ushr 3) == 2 && (tag and 7) == 0 -> timestamp = ltpc.varint()
+                else -> ltpc.skip(tag and 7)
+            }
+        }
+        val validPrice = price?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val validTimestamp = timestamp?.takeIf { it > 0L } ?: return null
+        return validPrice to validTimestamp
     }
 }
 
