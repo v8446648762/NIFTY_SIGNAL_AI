@@ -161,7 +161,7 @@ class MainActivity : FragmentActivity() {
     private var webSocketFeed: UpstoxWebSocketMarketDataFeed? = null
     private var readOnlyMarketApi: UpstoxReadOnlyMarketApi? = null
     val indianIndexQuotesState = mutableStateOf<List<IndianIndexQuote>>(emptyList())
-    val niftyOptionChainState = mutableStateOf<OptionChainSnapshot?>(null)
+    val niftyOptionChainState = mutableStateOf<NiftyOptionChainFeedSnapshot?>(null)
     val auxiliaryMarketStatusState = mutableStateOf("AUXILIARY FEEDS CONNECTING")
     private val marketFeedListener = object : MarketDataFeed.Listener {
         override fun onStatusChanged(status: FeedConnectionState, message: String?) {
