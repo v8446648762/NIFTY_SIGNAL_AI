@@ -407,7 +407,7 @@ private fun NexoraDashboard() {
                 GlassPanel(t, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(tr(language, "Technical Indicators"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("AWAITING DATA", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "ENGINE VERIFIED" else "WAITING FOR VERIFIED DATA", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     listOf(
                         listOf("VWAP" to activeAnalysis?.vwap, "EMA 9" to activeAnalysis?.ema9, "EMA 21" to activeAnalysis?.ema21),
@@ -435,10 +435,11 @@ private fun NexoraDashboard() {
                 GlassPanel(t, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(tr(language, "AI Signal Center"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("STANDBY", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "CENTRAL ENGINE • LIVE" else "WAITING / NOT LIVE", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("No signal generated", color = t.accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("The AI engine will evaluate trend, momentum, volatility and price action only after verified fresh market data is received.", color = MutedText, fontSize = 10.sp)
+                    Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) activeAnalysis.verdict.name else "WAIT • VERIFIED DATA REQUIRED", color = t.accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "UP ${activeAnalysis.upProbability}%  •  DOWN ${activeAnalysis.downProbability}%  •  Trend score ${activeAnalysis.trendScore}" else "No signal is published until the selected timeframe has fresh, verified candles and the central engine validates the data.", color = MutedText, fontSize = 10.sp)
+                    Text("Analysis only • Read-only • No order execution", color = MutedText, fontSize = 8.sp)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -577,8 +578,16 @@ private fun NexoraDashboard() {
                         Text("EMA 9/21 • VWAP • RSI • MACD • Supertrend • Volume • Candle structure • Support/resistance • Breakout confirmation", color = MutedText, fontSize = 9.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
-                        Text("ALERT CENTER", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Market alerts will be generated only after the verified live feed and central engine are connected.", color = MutedText, fontSize = 9.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("CENTRAL ENGINE ALERTS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "UPDATED" else "INACTIVE", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) {
+                            activeAnalysis.explanation.forEach { reason -> Text("• $reason", color = MutedText, fontSize = 9.sp) }
+                            Text("Breakout ${activeAnalysis.breakoutProbability}% • Breakdown ${activeAnalysis.breakdownProbability}% • Fake breakout ${activeAnalysis.fakeBreakoutProbability}%", color = t.accent, fontSize = 9.sp)
+                        } else {
+                            Text("Alerts stay inactive until fresh verified candles pass central-engine validation. Stale data never triggers a live alert.", color = MutedText, fontSize = 9.sp)
+                        }
                     }
                 } else if (selectedTab == "Reports") {
                     Text("REPORTS & TESTING LAB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
