@@ -9,6 +9,9 @@ data class CentralMarketSnapshot(
     val selectedTimeframe: String = "5m",
     val feedVerified: Boolean = false,
     val lastEventAtMs: Long? = null,
+    val latestRealtimePrice: Double? = null,
+    val lastRealtimeTickAtMs: Long? = null,
+    val webSocketStatus: String = "DISCONNECTED",
     val candlesByKey: Map<String, List<NexoraMarketCandle>> = emptyMap(),
     val analyses: Map<String, MarketAnalysis> = emptyMap()
 )
@@ -68,6 +71,24 @@ object CentralMarketHub {
             candlesByKey = old.candlesByKey + (key to candles.sortedBy { it.timestampMs }.takeLast(120)),
             analyses = old.analyses + (key to result)
         )
+    }
+
+
+    fun updateWebSocketStatus(status: String) {
+        mutableState.value = mutableState.value.copy(webSocketStatus = status)
+    }
+
+    @Synchronized
+    fun publishRealtimeTick(price: Double, exchangeTimeMs: Long, receivedAtMs: Long) {
+        if (!price.isFinite() || price <= 0.0) return
+        if (receivedAtMs - exchangeTimeMs !in -5_000L..60_000L) return
+        val old = mutableState.value
+        mutableState.value = old.copy(latestRealtimePrice = price, lastRealtimeTickAtMs = receivedAtMs)
+        // Only completed OHLC candles from the unchanged HTTPS adapter enter analysis.
+        val one = old.candlesByKey["NIFTY 50|1m"].orEmpty()
+        val five = old.candlesByKey["NIFTY 50|5m"].orEmpty()
+        if (one.size >= 30) publishVerifiedCandles("NIFTY 50", "1m", one, receivedAtMs, true)
+        if (five.size >= 30) publishVerifiedCandles("NIFTY 50", "5m", five, receivedAtMs, true)
     }
 
     fun invalidateFeed(reason: String = "FEED NOT VERIFIED") {
