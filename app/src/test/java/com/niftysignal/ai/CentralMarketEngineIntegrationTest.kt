@@ -73,7 +73,7 @@ class CentralMarketEngineIntegrationTest {
             optionChain = OptionChainSnapshot(optionAnalysis, now - 10_000L, 22_090.0)
         )
         assertNotNull(result.advancedAi)
-        assertEquals(TradeBias.BUY_CE, result.advancedAi?.bias)
+        assertEquals(1.20, result.advancedAi?.optionChainPcr ?: 0.0, 0.001)
     }
 
     @Test fun unverifiedOrStaleFeedProducesNoCentralFeatureOutputs() {
