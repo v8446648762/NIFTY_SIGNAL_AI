@@ -25,7 +25,7 @@ class UpstoxWebSocketMarketDataFeed(
 ) : Closeable {
     companion object {
         private const val WS_ENDPOINT =
-            "wss://mgrow-upstox-ws-readonly.vikaskalburgi130.workers.dev/ws"
+            "wss://mgrow-upstox-readonly.vikaskalburgi130.workers.dev/ws"
         private const val MAX_BACKOFF_SECONDS = 60L
     }
 
