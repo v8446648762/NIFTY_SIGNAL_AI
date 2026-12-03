@@ -67,7 +67,9 @@ data class CentralEngineBundle(
     val intelligence: MarketIntelligenceSnapshot?,
     val nextCandle: NextCandlePrediction?,
     val risk: RiskAssessment?,
-    val advancedAi: AdvancedSignalResult?
+    val advancedAi: AdvancedSignalResult?,
+    val breakoutRadar: BreakoutRadarResult? = null,
+    val breakoutIntelligence: AiBreakoutIntelligence? = null
 )
 
 object CentralMarketEngine {
@@ -281,7 +283,11 @@ object CentralMarketEngine {
         )
         val risk = intelligence?.riskInputs?.let { RiskAssessmentEngine.evaluate(it) }
         val advanced = AdvancedAiEngine.evaluate(five, one, optionChain, nowMs)
-        return CentralEngineBundle(indicators, signal, intelligence, nextCandle, risk, advanced)
+        val breakout = BreakoutIntelligenceEngine.evaluate(candles5m, nowMs, feedVerified = true)
+        return CentralEngineBundle(
+            indicators, signal, intelligence, nextCandle, risk, advanced,
+            breakout.radar, breakout.intelligence
+        )
     }
 
     private fun ema(values: List<Double>, period: Int): Double {
