@@ -1,1932 +1,790 @@
 package com.niftysignal.ai
 
-import androidx.fragment.app.FragmentActivity
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
-import android.app.AlertDialog
-import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import android.widget.Switch
-import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.content.Intent
 import android.content.ComponentName
 import android.content.ServiceConnection
+import android.os.Build
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.widget.Toast
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
+import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.TextClock
-import kotlin.math.max
-import kotlin.math.min
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class NexoraTheme(val name: String, val bg: Color, val panel: Color, val accent: Color, val glow: Color, val positive: Color)
+
+private val themes = listOf(
+    NexoraTheme("Neon Cyber", Color(0xFF050B18), Color(0xFF0D1B30), Color(0xFF00D9FF), Color(0xFF7B2CFF), Color(0xFF35F28A)),
+    NexoraTheme("Emerald", Color(0xFF06120F), Color(0xFF102820), Color(0xFF36E6A0), Color(0xFF0C9B70), Color(0xFF75F7A5)),
+    NexoraTheme("Royal Blue", Color(0xFF07101F), Color(0xFF122747), Color(0xFF55A7FF), Color(0xFF355BFF), Color(0xFF58E6A8)),
+    NexoraTheme("Purple Haze", Color(0xFF10091D), Color(0xFF241536), Color(0xFFC58BFF), Color(0xFF713BCE), Color(0xFF67E6B1)),
+    NexoraTheme("Crimson", Color(0xFF17090D), Color(0xFF2A151D), Color(0xFFFF6685), Color(0xFFB82F55), Color(0xFF62E6A0)),
+    NexoraTheme("Gold Luxe", Color(0xFF151108), Color(0xFF2B2414), Color(0xFFFFD166), Color(0xFFB78A2E), Color(0xFF8FE3A1)),
+    NexoraTheme("Arctic", Color(0xFF07151B), Color(0xFF102B36), Color(0xFF7CEBFF), Color(0xFF238FA8), Color(0xFF71F0B1)),
+    NexoraTheme("Sunset", Color(0xFF1A0C13), Color(0xFF321923), Color(0xFFFF9B70), Color(0xFFB84D87), Color(0xFF8BE7A4)),
+    NexoraTheme("Monochrome", Color(0xFF101114), Color(0xFF22252B), Color(0xFFE5E9F0), Color(0xFF858B98), Color(0xFF9BE7B4)),
+    NexoraTheme("Copper", Color(0xFF170F0A), Color(0xFF302016), Color(0xFFFFA45B), Color(0xFFB85B32), Color(0xFF8BE6A5)),
+    NexoraTheme("Aqua Glass", Color(0xFF061316), Color(0xFF102A2D), Color(0xFF55F0DC), Color(0xFF168D9A), Color(0xFF8CF4A7)),
+    NexoraTheme("Violet Blue", Color(0xFF0C0B1C), Color(0xFF1D1B3B), Color(0xFF9A91FF), Color(0xFF4B52C9), Color(0xFF6CE8B0)),
+    NexoraTheme("Rose Gold", Color(0xFF190F15), Color(0xFF30202A), Color(0xFFFFB5C8), Color(0xFFB96B8C), Color(0xFF8AE6A6)),
+    NexoraTheme("Lime Tech", Color(0xFF0D1407), Color(0xFF202D12), Color(0xFFC7F45B), Color(0xFF789E24), Color(0xFF79E9A0)),
+    NexoraTheme("Ocean", Color(0xFF06121D), Color(0xFF102B40), Color(0xFF4DC7FF), Color(0xFF146B9D), Color(0xFF6DE6B0)),
+    NexoraTheme("Matrix", Color(0xFF020F08), Color(0xFF0A2415), Color(0xFF51FF91), Color(0xFF128A4B), Color(0xFF8BFFB2)),
+    NexoraTheme("Solar Flare", Color(0xFF1A1008), Color(0xFF352015), Color(0xFFFFB347), Color(0xFFCA542C), Color(0xFF8FE6A0)),
+    NexoraTheme("Ice Violet", Color(0xFF10101C), Color(0xFF202238), Color(0xFFB7C7FF), Color(0xFF7C72D8), Color(0xFF79E7B4)),
+    NexoraTheme("Graphite", Color(0xFF111315), Color(0xFF252A30), Color(0xFF8ED7D1), Color(0xFF526E7A), Color(0xFF80E6A7)),
+    NexoraTheme("Neon Magenta", Color(0xFF16091A), Color(0xFF2B1431), Color(0xFFFF70E1), Color(0xFF9D36B5), Color(0xFF72E6A8))
+)
+
+private data class FontChoice(val name: String, val familyName: String, val style: Int = Typeface.NORMAL)
+private val fontChoices = listOf(
+    FontChoice("Roboto", "sans-serif"), FontChoice("Roboto Light", "sans-serif-light"),
+    FontChoice("Roboto Thin", "sans-serif-thin"), FontChoice("Roboto Medium", "sans-serif-medium"),
+    FontChoice("Roboto Black", "sans-serif-black"), FontChoice("Roboto Condensed", "sans-serif-condensed"),
+    FontChoice("Condensed Light", "sans-serif-condensed-light"), FontChoice("Condensed Medium", "sans-serif-condensed-medium"),
+    FontChoice("Small Caps", "sans-serif-smallcaps"), FontChoice("Wide Sans", "sans-serif-wide"),
+    FontChoice("Rounded", "sans-serif-rounded"), FontChoice("Serif", "serif"),
+    FontChoice("Serif Bold", "serif", Typeface.BOLD), FontChoice("Serif Italic", "serif", Typeface.ITALIC),
+    FontChoice("Serif Bold Italic", "serif", Typeface.BOLD_ITALIC), FontChoice("Monospace", "monospace"),
+    FontChoice("Monospace Bold", "monospace", Typeface.BOLD), FontChoice("Casual", "casual"),
+    FontChoice("Cursive", "cursive"), FontChoice("Sans Bold", "sans-serif", Typeface.BOLD),
+    FontChoice("Sans Italic", "sans-serif", Typeface.ITALIC), FontChoice("Sans Black", "sans-serif-black"),
+    FontChoice("Sans Condensed Bold", "sans-serif-condensed", Typeface.BOLD),
+    FontChoice("Serif Mono", "serif-monospace"), FontChoice("Default System", "sans-serif")
+)
+private val languageNames = listOf("English", "मराठी", "हिन्दी", "ગુજરાતી", "தமிழ்", "తెలుగు")
+private val uiStyles = listOf("Pro Terminal", "Glass Studio", "Compact Desk", "Minimal Focus")
+private fun appFont(choice: Int): FontFamily {
+    val item = fontChoices[choice.coerceIn(0, fontChoices.lastIndex)]
+    return FontFamily(Typeface.create(item.familyName, item.style))
+}
+private fun tr(language: Int, key: String): String {
+    val translations = mapOf(
+        "Settings" to listOf("Settings","सेटिंग्स","सेटिंग्स","સેટિંગ્સ","அமைப்புகள்","సెట్టింగ్‌లు"),
+        "Appearance" to listOf("Appearance","दिखावट","दिखावट","દેખાવ","தோற்றம்","రూపం"),
+        "Themes & Colours" to listOf("Themes & Colours","थीम और रंग","थीम और रंग","થીમ અને રંગો","தீம்கள் மற்றும் நிறங்கள்","థీమ్‌లు & రంగులు"),
+        "Choose a colour theme" to listOf("Choose a colour theme","रंग थीम चुनें","रंग थीम चुनें","રંગ થીમ પસંદ કરો","வண்ணத் தீமைத் தேர்ந்தெடுக்கவும்","రంగు థీమ్ ఎంచుకోండి"),
+        "Font Style" to listOf("Font Style","फ़ॉन्ट शैली","फ़ॉन्ट शैली","ફોન્ટ શૈલી","எழுத்துரு பாணி","ఫాంట్ శైలి"),
+        "Choose from 25 font styles" to listOf("Choose from 25 font styles","25 फ़ॉन्ट शैलियों में से चुनें","25 फ़ॉन्ट शैलियों में से चुनें","25 ફોન્ટ શૈલીઓમાંથી પસંદ કરો","25 எழுத்துரு பாணிகளில் தேர்வு செய்யவும்","25 ఫాంట్ శైలుల్లో ఎంచుకోండి"),
+        "Font Size" to listOf("Font Size","फ़ॉन्ट आकार","फ़ॉन्ट आकार","ફોન્ટ કદ","எழுத்துரு அளவு","ఫాంట్ పరిమాణం"),
+        "Small" to listOf("Small","छोटा","छोटा","નાનું","சிறியது","చిన్నది"),
+        "Large" to listOf("Large","बड़ा","बड़ा","મોટું","பெரியது","పెద్దది"),
+        "Language" to listOf("Language","भाषा","भाषा","ભાષા","மொழி","భాష"),
+        "App UI Design" to listOf("App UI Design","ऐप UI डिज़ाइन","ऐप UI डिज़ाइन","એપ UI ડિઝાઇન","செயலி UI வடிவமைப்பு","యాప్ UI డిజైన్"),
+        "Select dashboard layout" to listOf("Select dashboard layout","डैशबोर्ड लेआउट चुनें","डैशबोर्ड लेआउट चुनें","ડેશબોર્ડ લેઆઉટ પસંદ કરો","டாஷ்போர்டு அமைப்பைத் தேர்ந்தெடுக்கவும்","డ్యాష్‌బోర్డ్ లేఅవుట్ ఎంచుకోండి"),
+        "Saved automatically" to listOf("Saved automatically","अपने आप सेव होता है","अपने आप सेव होता है","આપમેળે સાચવાય છે","தானாகச் சேமிக்கப்படும்","ఆటోమేటిక్‌గా సేవ్ అవుతుంది"),
+        "Market Overview" to listOf("Market Overview","बाज़ार अवलोकन","बाज़ार अवलोकन","બજાર ઝલક","சந்தை மேலோட்டம்","మార్కెట్ అవలోకనం"),
+        "Technical Indicators" to listOf("Technical Indicators","तकनीकी संकेतक","तकनीकी संकेतक","ટેકનિકલ સૂચકો","தொழில்நுட்பக் குறியீடுகள்","సాంకేతిక సూచికలు"),
+        "Price Action" to listOf("Price Action","प्राइस एक्शन","प्राइस एक्शन","પ્રાઇસ એક્શન","விலை நடவடிக்கை","ధర చర్య"),
+        "AI Signal Center" to listOf("AI Signal Center","AI सिग्नल सेंटर","AI सिग्नल सेंटर","AI સિગ્નલ સેન્ટર","AI சிக்னல் மையம்","AI సిగ్నల్ కేంద్రం"),
+        "Home" to listOf("Home","होम","होम","હોમ","முகப்பு","హోమ్"),
+        "Markets" to listOf("Markets","बाज़ार","बाज़ार","બજારો","சந்தைகள்","మార్కెట్లు"),
+        "AI Lab" to listOf("AI Lab","AI लैब","AI लैब","AI લેબ","AI ஆய்வகம்","AI ల్యాబ్"),
+        "Reports" to listOf("Reports","रिपोर्ट","रिपोर्ट","રિપોર્ટ્સ","அறிக்கைகள்","నివేదికలు")
+    )
+    return translations[key]?.getOrNull(language) ?: key
+}
 
 class MainActivity : FragmentActivity() {
-    private var appUnlocked = false
-    private var authenticationInProgress = false
-
-    private fun isAppLockEnabled(): Boolean =
-        getSharedPreferences("mgrow_settings", MODE_PRIVATE).getBoolean("app_lock_enabled", false)
-
-    override fun onResume() {
-        super.onResume()
-        if (::pageContent.isInitialized && isAppLockEnabled() && !appUnlocked && !authenticationInProgress) {
-            authenticateAppLock()
-        }
-    }
-
+    val feedStatusState = mutableStateOf("CONNECTING")
     private var marketFeedBound = false
-
-    private val marketFeedServiceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            val serviceBinder = binder as? MarketDataForegroundService.LocalBinder ?: return
-            if (marketFeedBound && !isFinishing) {
-                attachMarketDataFeed(serviceBinder.getService())
+    private var marketFeedService: MarketDataForegroundService? = null
+    private val marketFeedListener = object : MarketDataFeed.Listener {
+        override fun onStatusChanged(status: FeedConnectionState, message: String?) {
+            runOnUiThread {
+                feedStatusState.value = message ?: status.name
+                if (status != FeedConnectionState.LIVE) {
+                    CentralMarketHub.invalidateFeed(message ?: status.name)
+                }
             }
         }
-
+        override fun onSnapshot(snapshot: MarketDataSnapshot) {
+            runOnUiThread {
+                if (snapshot.isStale) {
+                    CentralMarketHub.invalidateFeed(snapshot.staleReason ?: "STALE MARKET DATA")
+                    feedStatusState.value = snapshot.staleReason ?: "STALE MARKET DATA"
+                    return@runOnUiThread
+                }
+                val five = snapshot.fiveMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
+                val one = snapshot.oneMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
+                CentralMarketHub.publishVerifiedCandles("NIFTY 50", "5m", five, snapshot.receivedAtMillis, true)
+                CentralMarketHub.publishVerifiedCandles("NIFTY 50", "1m", one, snapshot.receivedAtMillis, true)
+            }
+        }
+    }
+    private val marketFeedConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val service = (binder as? MarketDataForegroundService.LocalBinder)?.getService() ?: return
+            marketFeedService = service
+            service.connect(marketFeedListener)
+        }
         override fun onServiceDisconnected(name: ComponentName?) {
-            detachMarketDataFeed()
+            marketFeedService = null
+            feedStatusState.value = "RECONNECTING"
+            CentralMarketHub.invalidateFeed("MARKET FEED SERVICE DISCONNECTED")
         }
     }
 
     override fun onStart() {
         super.onStart()
-        val serviceIntent = Intent(this, MarketDataForegroundService::class.java)
-        ContextCompat.startForegroundService(this, serviceIntent)
-        marketFeedBound = bindService(serviceIntent, marketFeedServiceConnection, Context.BIND_AUTO_CREATE)
+        val intent = Intent(this, MarketDataForegroundService::class.java)
+        ContextCompat.startForegroundService(this, intent)
+        marketFeedBound = bindService(intent, marketFeedConnection, Context.BIND_AUTO_CREATE)
     }
-
     override fun onStop() {
-        if (isAppLockEnabled() && !authenticationInProgress) appUnlocked = false
-        detachMarketDataFeed()
+        marketFeedService?.disconnect()
+        marketFeedService = null
         if (marketFeedBound) {
-            unbindService(marketFeedServiceConnection)
+            unbindService(marketFeedConnection)
             marketFeedBound = false
         }
         super.onStop()
     }
 
-    private fun authenticateAppLock() {
-        if (authenticationInProgress || appUnlocked || !isAppLockEnabled()) return
-        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (!keyguard.isDeviceSecure) {
-            getSharedPreferences("mgrow_settings", MODE_PRIVATE).edit()
-                .putBoolean("app_lock_enabled", false).apply()
-            appUnlocked = true
-            Toast.makeText(this, "Set a phone PIN, pattern or password to use App Lock.", Toast.LENGTH_LONG).show()
-            return
-        }
-        authenticationInProgress = true
-        val prompt = BiometricPrompt(
-            this,
-            ContextCompat.getMainExecutor(this),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    authenticationInProgress = false
-                    appUnlocked = true
-                }
-
-                override fun onAuthenticationFailed() {
-                    Toast.makeText(this@MainActivity, "Fingerprint not recognized. Try again.", Toast.LENGTH_SHORT).show()
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    authenticationInProgress = false
-                    Toast.makeText(this@MainActivity, "MGrow locked: $errString", Toast.LENGTH_SHORT).show()
-                    finish()
-                }
-            }
-        )
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock MGrow")
-            .setSubtitle("Verify your identity to access your market dashboard")
-            .setDescription("Use fingerprint, face unlock, or your phone screen lock.")
-            .setDeviceCredentialAllowed(true)
-            .build()
-        try {
-            prompt.authenticate(promptInfo)
-        } catch (error: Exception) {
-            authenticationInProgress = false
-            Toast.makeText(this, "Biometric lock is unavailable on this device.", Toast.LENGTH_LONG).show()
-            finish()
-        }
-    }
-    @Suppress("DEPRECATION")
-    private fun showMarketNotification(title: String, message: String, notificationId: Int) {
-        val channelId = "mgrow_market_alerts"
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "MGrow Market Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = "Price, indicator and confirmed setup alerts from MGrow" }
-            manager.createNotificationChannel(channel)
-        }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-        } else {
-            Notification.Builder(this)
-        }
-        val notification = builder
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(Notification.BigTextStyle().bigText(message))
-            .setAutoCancel(true)
-            .build()
-        manager.notify(notificationId, notification)
-    }
-
-    // Premium midnight glass theme: high-contrast text with cyan/violet accents.
-    private var bg = Color.rgb(16, 24, 39)
-    private var surface = Color.argb(224, 29, 43, 67)
-    private var surface2 = Color.argb(236, 36, 54, 83)
-    private var border = Color.argb(210, 75, 101, 139)
-    private var muted = Color.rgb(195, 208, 226)
-    private var white = Color.rgb(255, 255, 255)
-    private var green = Color.rgb(0, 200, 150)
-    private var cyan = Color.rgb(0, 213, 255)
-    private var red = Color.rgb(255, 85, 119)
-    private var amber = Color.rgb(255, 200, 87)
-    private var tf = "5 MIN"
-    private var marketDataFeed: MarketDataFeed? = null
-    private var latestSnapshot: MarketDataSnapshot? = null
-    private var currentPage = "Home"
-    private var lastAiSignalKey: String? = null
-    private lateinit var pageContent: LinearLayout
-    private lateinit var bottomNav: LinearLayout
-
-    private lateinit var chart: DemoChart
-    private lateinit var tf5: TextView
-    private lateinit var tf1: TextView
-
-    private lateinit var feedStatusView: TextView
-    private lateinit var indexPriceView: TextView
-    private lateinit var indexHintView: TextView
-    private lateinit var changeValueView: TextView
-    private lateinit var dayHighValueView: TextView
-    private lateinit var dayLowValueView: TextView
-    private lateinit var signalStatusView: TextView
-    private lateinit var signalBiasView: TextView
-    private lateinit var signalReasonView: TextView
-    private lateinit var signalTrendValueView: TextView
-    private lateinit var signalSetupValueView: TextView
-    private lateinit var signalConfirmValueView: TextView
-    private var nextCandleDirectionView: TextView? = null
-    private var nextCandleConfidenceView: TextView? = null
-    private var nextCandleReasonView: TextView? = null
-    private lateinit var vwapValueView: TextView
-    private lateinit var ema9ValueView: TextView
-    private lateinit var ema21ValueView: TextView
-    private lateinit var rsiValueView: TextView
-    private lateinit var supportValueView: TextView
-    private lateinit var resistanceValueView: TextView
-    private lateinit var chartModePill: TextView
-    private lateinit var chartModeNoteView: TextView
-    private lateinit var headerModePill: TextView
-    private lateinit var workerConnectionDetailView: TextView
-    private var marketBiasView: TextView? = null
-    private var marketDetailView: TextView? = null
-    private var supertrendView: TextView? = null
-    private var macdView: TextView? = null
-    private var adxView: TextView? = null
-
-    private val marketFeedListener = object : MarketDataFeed.Listener {
-        override fun onStatusChanged(status: FeedConnectionState, message: String?) {
-            runOnUiThread { updateFeedStatus(status, message) }
-        }
-
-        override fun onSnapshot(snapshot: MarketDataSnapshot) {
-            runOnUiThread { applyMarketSnapshot(snapshot) }
-        }
-    }
-
-
-    /**
-     * Upstox market-data adapter. The dashboard consumes candles through
-     * MarketDataFeed and never handles broker orders or broker secrets.
-     */
-    fun attachMarketDataFeed(feed: MarketDataFeed) {
-        if (marketDataFeed === feed) return
-        marketDataFeed?.disconnect()
-        marketDataFeed = feed
-        updateFeedStatus(FeedConnectionState.CONNECTING, "Connecting to market data")
-        feed.connect(marketFeedListener)
-    }
-
-    fun detachMarketDataFeed() {
-        marketDataFeed?.disconnect()
-        marketDataFeed = null
-        updateFeedStatus(FeedConnectionState.OFFLINE, "No market feed attached")
-    }
-
-    override fun onDestroy() {
-        marketDataFeed?.disconnect()
-        marketDataFeed = null
-        super.onDestroy()
-    }
-
-    private fun updateFeedStatus(status: FeedConnectionState, message: String? = null) {
-        val color = when (status) {
-            FeedConnectionState.LIVE -> green
-            FeedConnectionState.CONNECTING -> cyan
-            FeedConnectionState.STALE, FeedConnectionState.ERROR -> red
-            FeedConnectionState.OFFLINE -> amber
-        }
-        if (::feedStatusView.isInitialized) {
-            feedStatusView.text = "● FEED " + status.name
-            feedStatusView.setTextColor(color)
-            feedStatusView.background = rounded(Color.argb(190, 41, 38, 66), color, 30)
-        }
-        if (::workerConnectionDetailView.isInitialized) {
-            workerConnectionDetailView.text = when (status) {
-                FeedConnectionState.LIVE -> "Upstox Worker • HTTPS • Live candles received"
-                FeedConnectionState.STALE -> "Upstox Worker • Connected, but latest candles are stale"
-                FeedConnectionState.CONNECTING -> "Upstox Worker • Checking secure connection…"
-                FeedConnectionState.ERROR -> "Upstox Worker • " + (message ?: "Connection error")
-                FeedConnectionState.OFFLINE -> "Upstox Worker • Offline"
-            }
-            workerConnectionDetailView.setTextColor(color)
-        }
-        if (::headerModePill.isInitialized) {
-            headerModePill.text = when (status) {
-                FeedConnectionState.LIVE -> "● LIVE DATA"
-                FeedConnectionState.STALE -> "● STALE DATA"
-                FeedConnectionState.CONNECTING -> "● CONNECTING"
-                FeedConnectionState.ERROR -> "● FEED ERROR"
-                FeedConnectionState.OFFLINE -> "● OFFLINE"
-            }
-            headerModePill.setTextColor(color)
-            headerModePill.background = rounded(Color.argb(190, 41, 38, 66), color, 30)
-        }
-        if (status == FeedConnectionState.OFFLINE ||
-            status == FeedConnectionState.ERROR ||
-            status == FeedConnectionState.CONNECTING
-        ) {
-            clearLiveDashboard(message ?: "Live market data is unavailable.")
-        }
-    }
-
-    private fun clearLiveDashboard(message: String) {
-        latestSnapshot = null
-        if (::indexPriceView.isInitialized) indexPriceView.text = "— — — — —"
-        if (::indexHintView.isInitialized) indexHintView.text = message
-        if (::changeValueView.isInitialized) changeValueView.text = "—"
-        if (::dayHighValueView.isInitialized) dayHighValueView.text = "—"
-        if (::dayLowValueView.isInitialized) dayLowValueView.text = "—"
-        if (::signalBiasView.isInitialized) {
-            signalBiasView.text = "WAIT"
-            signalBiasView.setTextColor(amber)
-        }
-        if (::signalStatusView.isInitialized) {
-            signalStatusView.text = "WAITING FOR LIVE DATA"
-            signalStatusView.setTextColor(amber)
-            signalStatusView.background = rounded(Color.argb(190, 41, 38, 66), amber, 30)
-        }
-        if (::signalReasonView.isInitialized) signalReasonView.text = message
-        updateNextCandlePrediction(null)
-        updateMarketIntelligence(null)
-        updateRiskMeter(null)
-        if (::signalTrendValueView.isInitialized) signalTrendValueView.text = "—"
-        if (::signalSetupValueView.isInitialized) signalSetupValueView.text = "—"
-        if (::signalConfirmValueView.isInitialized) signalConfirmValueView.text = "—"
-        if (::vwapValueView.isInitialized) vwapValueView.text = "—"
-        if (::ema9ValueView.isInitialized) ema9ValueView.text = "—"
-        if (::ema21ValueView.isInitialized) ema21ValueView.text = "—"
-        if (::rsiValueView.isInitialized) rsiValueView.text = "—"
-        if (::supportValueView.isInitialized) supportValueView.text = "—"
-        if (::resistanceValueView.isInitialized) resistanceValueView.text = "—"
-        if (::chart.isInitialized) chart.setCandles(emptyList())
-        if (::chartModePill.isInitialized) {
-            chartModePill.text = "SAMPLE CHART"
-            chartModePill.setTextColor(amber)
-        }
-        if (::chartModeNoteView.isInitialized) {
-            chartModeNoteView.text = "SIMULATED PREVIEW  •  LIVE FEED NOT CONNECTED"
-            chartModeNoteView.setTextColor(amber)
-        }
-    }
-
-    private fun isValidMarketCandle(candle: MarketCandle): Boolean {
-        val values = listOf(candle.open, candle.high, candle.low, candle.close, candle.volume)
-        return values.all { it.isFinite() } &&
-            candle.open > 0.0 && candle.high > 0.0 &&
-            candle.low > 0.0 && candle.close > 0.0 &&
-            candle.volume >= 0.0 &&
-            candle.high >= maxOf(candle.open, candle.close, candle.low) &&
-            candle.low <= minOf(candle.open, candle.close, candle.high)
-    }
-
-    private fun formatMarketValue(value: Double?): String {
-        if (value == null || !value.isFinite()) return "—"
-        return String.format(java.util.Locale.US, "%.2f", value)
-    }
-
-    private fun applyMarketSnapshot(snapshot: MarketDataSnapshot) {
-        val ageMillis = System.currentTimeMillis() - snapshot.receivedAtMillis
-        if (ageMillis < -5000L || ageMillis > 90000L) {
-            updateFeedStatus(FeedConnectionState.STALE, "Market update is older than 90 seconds; waiting for fresh data.")
-            return
-        }
-        if (snapshot.fiveMinuteCandles.isEmpty() ||
-            !snapshot.fiveMinuteCandles.all(::isValidMarketCandle) ||
-            (snapshot.oneMinuteCandles.isNotEmpty() &&
-                !snapshot.oneMinuteCandles.all(::isValidMarketCandle))
-        ) {
-            updateFeedStatus(FeedConnectionState.ERROR, "Feed returned empty or invalid OHLCV candles.")
-            return
-        }
-
-        latestSnapshot = snapshot
-        updateFeedStatus(
-            if (snapshot.isStale) FeedConnectionState.STALE else FeedConnectionState.LIVE,
-            snapshot.staleReason
-        )
-
-        val latest = snapshot.fiveMinuteCandles.last()
-        if (::indexPriceView.isInitialized) indexPriceView.text = formatMarketValue(latest.close)
-        if (::indexHintView.isInitialized) indexHintView.text =
-            "Latest validated 5-minute NIFTY candle • Feed received just now"
-
-        val previousClose = snapshot.previousClose?.takeIf { it.isFinite() && it > 0.0 }
-        if (::changeValueView.isInitialized) {
-            if (previousClose != null) {
-                val change = latest.close - previousClose
-                val percent = change / previousClose * 100.0
-                changeValueView.text = String.format(java.util.Locale.US, "%+.2f (%.2f%%)", change, percent)
-                changeValueView.setTextColor(if (change >= 0.0) green else red)
-            } else {
-                changeValueView.text = "—"
-                changeValueView.setTextColor(muted)
-            }
-        }
-
-        val dayHigh = snapshot.dayHigh?.takeIf { it.isFinite() && it > 0.0 }
-            ?: snapshot.fiveMinuteCandles.maxOfOrNull { it.high }
-        val dayLow = snapshot.dayLow?.takeIf { it.isFinite() && it > 0.0 }
-            ?: snapshot.fiveMinuteCandles.minOfOrNull { it.low }
-        if (::dayHighValueView.isInitialized) dayHighValueView.text = formatMarketValue(dayHigh)
-        if (::dayLowValueView.isInitialized) dayLowValueView.text = formatMarketValue(dayLow)
-
-        val decision = SignalEngine.evaluate(snapshot.fiveMinuteCandles, snapshot.oneMinuteCandles)
-        if (!snapshot.isStale) recordAiSignal(decision, latest.close, snapshot.receivedAtMillis)
-        val intelligence = if (snapshot.isStale) null else MarketIntelligenceEngine.evaluate(snapshot.fiveMinuteCandles)
-        val nextCandle = NextFiveMinuteCandleEngine.evaluate(
-            snapshot.fiveMinuteCandles,
-            snapshot.oneMinuteCandles,
-            intelligence,
-            snapshot.isStale
-        )
-        updateNextCandlePrediction(nextCandle)
-        updateMarketIntelligence(intelligence)
-        updateRiskMeter(intelligence?.riskInputs)
-        val displayedBias = if (snapshot.isStale) TradeBias.WAIT else decision.bias
-        val biasText = when (displayedBias) {
-            TradeBias.BUY_CE -> "BUY CE"
-            TradeBias.BUY_PE -> "BUY PE"
-            TradeBias.WAIT -> "WAIT"
-        }
-        if (::signalBiasView.isInitialized) {
-            signalBiasView.text = biasText
-            signalBiasView.setTextColor(
-                when (displayedBias) {
-                    TradeBias.BUY_CE -> green
-                    TradeBias.BUY_PE -> red
-                    TradeBias.WAIT -> amber
-                }
-            )
-        }
-        if (::signalStatusView.isInitialized) {
-            signalStatusView.text = when {
-                snapshot.isStale -> "STALE DATA • SIGNALS PAUSED"
-                decision.confirmed -> "SETUP CONFIRMED"
-                else -> "NO CONFIRMED SETUP"
-            }
-            val signalColor = if (decision.confirmed && !snapshot.isStale) green else amber
-            signalStatusView.setTextColor(signalColor)
-            signalStatusView.background = rounded(Color.argb(190, 41, 38, 66), signalColor, 30)
-        }
-        if (::signalTrendValueView.isInitialized) signalTrendValueView.text = decision.trend
-        if (::signalSetupValueView.isInitialized) signalSetupValueView.text =
-            if (snapshot.isStale) "PAUSED" else if (decision.confirmed) "5M VALID" else "WAIT"
-        if (::signalConfirmValueView.isInitialized) signalConfirmValueView.text =
-            if (snapshot.isStale) "STALE" else if (decision.confirmed) "1M OK" else "PENDING"
-
-        val marathiReason = when {
-            snapshot.isStale -> "मराठी: डेटा जुना आहे. बाजार पुन्हा सुरू होईपर्यंत Live संकेत थांबवले आहेत."
-            decision.bias == TradeBias.BUY_CE -> "मराठी: 5 मिनिटांचा तेजीचा setup आणि 1 मिनिटाची पुष्टी मिळाली."
-            decision.bias == TradeBias.BUY_PE -> "मराठी: 5 मिनिटांचा मंदीचा setup आणि 1 मिनिटाची पुष्टी मिळाली."
-            else -> "मराठी: सर्व अटी एकत्र जुळलेल्या नाहीत; पुष्टी येईपर्यंत थांबा."
-        }
-        if (::signalReasonView.isInitialized) {
-            signalReasonView.text = (if (snapshot.isStale) "Historical candles only; no live signal.\n" else decision.reasons.joinToString("\n") + "\n") + marathiReason
-        }
-
-        if (::vwapValueView.isInitialized) {
-            vwapValueView.text = decision.indicators.vwap?.let(::formatMarketValue)
-                ?: "N/A (index volume 0)"
-        }
-        if (::ema9ValueView.isInitialized) ema9ValueView.text = formatMarketValue(decision.indicators.ema9)
-        if (::ema21ValueView.isInitialized) ema21ValueView.text = formatMarketValue(decision.indicators.ema21)
-        if (::rsiValueView.isInitialized) rsiValueView.text = formatMarketValue(decision.indicators.rsi14)
-        if (::supportValueView.isInitialized) supportValueView.text = formatMarketValue(decision.indicators.support)
-        if (::resistanceValueView.isInitialized) resistanceValueView.text = formatMarketValue(decision.indicators.resistance)
-
-        if (::chart.isInitialized) {
-            val visibleCandles = if (tf == "5 MIN") snapshot.fiveMinuteCandles else snapshot.oneMinuteCandles
-            chart.setCandles(visibleCandles)
-        }
-        if (::chartModePill.isInitialized) {
-            chartModePill.text = (if (snapshot.isStale) "LAST " else "LIVE ") + if (tf == "5 MIN") "5M" else "1M"
-            chartModePill.setTextColor(if (snapshot.isStale) amber else green)
-        }
-        if (::chartModeNoteView.isInitialized) {
-            chartModeNoteView.text = if (snapshot.isStale) {
-                "LAST AVAILABLE CANDLES  •  NOT LIVE  •  SIGNALS PAUSED"
-            } else {
-                "LIVE MARKET DATA  •  " + tf + " CANDLES"
-            }
-            chartModeNoteView.setTextColor(if (snapshot.isStale) amber else green)
-        }
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, stroke: Int = border, radius: Int = 18): GradientDrawable =
-        GradientDrawable().apply {
-            colors = intArrayOf(
-                color,
-                Color.argb(
-                    min(255, Color.alpha(color) + 12),
-                    Color.red(color), Color.green(color), Color.blue(color)
-                )
-            )
-            orientation = GradientDrawable.Orientation.TL_BR
-            cornerRadius = dp(radius).toFloat()
-            setStroke(dp(1), stroke)
-        }
-
-    private fun text(s: String, size: Float = 14f, color: Int = white, bold: Boolean = false): TextView =
-        TextView(this).apply {
-            text = s
-            textSize = size
-            setTextColor(color)
-            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setPadding(0, dp(2), 0, dp(2))
-        }
-
-    private fun card(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(15), dp(13), dp(15), dp(13))
-        background = rounded(surface, Color.argb(150, 167, 139, 250))
-    }
-
-    private fun addGap(root: LinearLayout, h: Int = 12) {
-        root.addView(View(this), LinearLayout.LayoutParams(1, dp(h)))
-    }
-
-    private fun helpButton(title: String, marathi: String, english: String): TextView =
-        text("ⓘ", 17f, cyan, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(9), dp(2), dp(5), dp(2))
-            contentDescription = "Help: $title"
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("$title  •  मराठी / English")
-                    .setMessage("मराठी:\n$marathi\n\nEnglish:\n$english")
-                    .setPositiveButton("समजले / Got it", null)
-                    .show()
-            }
-        }
-
-    private fun sectionHelp(title: String): Pair<String, String>? = when (title) {
-        "AI SIGNAL ENGINE" -> Pair(
-            "बाजारातील अटी तपासून BUY CE, BUY PE किंवा WAIT अशी सूचना देणारा विभाग. Live data जोडलेले आणि तपासलेले असेल तेव्हाच सिग्नल वापरायचा.",
-            "Checks market conditions and suggests BUY CE, BUY PE, or WAIT. Use signals only after live data is connected and validated."
-        )
-        "LIVE MARKET CHART" -> Pair(
-            "NIFTY चा कँडल चार्ट पाहण्यासाठी. 5 MIN मुख्य ट्रेंडसाठी आणि 1 MIN entry confirmation साठी आहे. सध्या हा फक्त sample preview आहे.",
-            "Displays NIFTY candles. Use 5 MIN for the main trend and 1 MIN for entry confirmation. This is currently a sample preview only."
-        )
-        "TECHNICAL ANALYTICS" -> Pair(
-            "VWAP, EMA आणि RSI सारखे indicators बाजाराची दिशा व momentum समजण्यास मदत करतात. आकडे Live Data जोडल्यावरच दिसतील.",
-            "VWAP, EMA, and RSI help assess market direction and momentum. Values will appear only after live data is connected."
-        )
-        "MARKET LEVELS" -> Pair(
-            "Support, Resistance, CPR आणि मागील दिवसाचे High/Low हे संभाव्य किंमत अडथळे किंवा आधार दाखवतात. हे निश्चित भाव नसतात.",
-            "Support, resistance, CPR, and previous-day high/low show possible price reaction areas. They are not guaranteed levels."
-        )
-        "MARKET INTELLIGENCE" -> Pair(
-            "Volume, trend strength आणि false breakout filters वापरून कमकुवत किंवा खोटे breakout ओळखण्यास मदत होते.",
-            "Uses volume, trend-strength, and false-breakout filters to help assess whether a breakout may be weak or unreliable."
-        )
-        "SIGNAL ALERTS" -> Pair(
-            "निवडलेल्या market conditions पूर्ण झाल्यावर सूचना मिळवण्यासाठी. Live data आणि alert logic जोडल्यावरच alerts सुरू होतील.",
-            "Notifies you when selected market conditions occur. Alerts will activate only after live data and alert logic are connected."
-        )
-        "AI TRADE RISK METER" -> Pair(
-            "Indicators, trend, price action आणि market sentiment यांतील जोखीम घटक एकत्र मोजून 0 ते 100 Risk Score दाखवेल. कमी score म्हणजे तुलनेने कमी risk; हा नफ्याचा probability नाही. Live data शिवाय score दाखवला जाणार नाही.",
-            "Combines risk factors from indicators, trend, price action, and market sentiment into a 0–100 risk score. A lower score means comparatively lower assessed risk; it is not a probability of profit. No score is shown without validated live data."
-        )
-        else -> null
-    }
-
-    private fun section(root: LinearLayout, title: String, subtitle: String? = null) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        row.addView(text(title, 16f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        if (subtitle != null) row.addView(text(subtitle, 10f, muted, true))
-        sectionHelp(title)?.let { row.addView(helpButton(title, it.first, it.second)) }
-        root.addView(row)
-        addGap(root, 8)
-    }
-
-    private fun pill(label: String, color: Int): TextView = text(label, 10f, color, true).apply {
-        setPadding(dp(10), dp(6), dp(10), dp(6))
-        background = rounded(Color.argb(190, 41, 38, 66), color, 30)
-    }
-
-    private fun metric(label: String, value: String, color: Int = white): LinearLayout =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(label, 10f, muted, true))
-            addView(text(value, 17f, color, true))
-        }
-
-
-    private fun dynamicMetric(
-        label: String,
-        value: String,
-        color: Int = white,
-        captureValue: (TextView) -> Unit
-    ): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(text(label, 10f, muted, true))
-        val valueView = text(value, 15f, color, true)
-        captureValue(valueView)
-        addView(valueView)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawableResource(R.drawable.mgrow_splash)
-        applySavedAppearance()
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = 0
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = false
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(bg, surface2, Color.rgb(36, 27, 70))
-            )
-            // Keep content and the bottom navigation clear of Android system bars,
-            // including gesture navigation and Android 15 edge-to-edge layouts.
-            setOnApplyWindowInsetsListener { view, insets ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                    view.setPadding(0, bars.top, 0, bars.bottom)
-                } else {
-                    @Suppress("DEPRECATION")
-                    view.setPadding(
-                        0,
-                        insets.systemWindowInsetTop,
-                        0,
-                        insets.systemWindowInsetBottom
-                    )
-                }
-                insets
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel("nexora_alerts", "NEXORA Alerts", NotificationManager.IMPORTANCE_DEFAULT)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val scroll = ScrollView(this).apply {
-            clipToPadding = false
-            setPadding(dp(16), dp(14), dp(16), dp(18))
-        }
-        pageContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(pageContent)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        bottomNav = LinearLayout(this)
-        root.addView(bottomNav, LinearLayout.LayoutParams(-1, -2))
-        setContentView(root)
-        root.requestApplyInsets()
-        showPage("Home")
-        // The foreground service owns the read-only Cloudflare Worker feed across Activity lifecycles.
+        setContent { MaterialTheme { NexoraDashboard() } }
     }
+}
 
-    private fun showPage(page: String) {
-        currentPage = page
-        pageContent.removeAllViews()
-        when (page) {
-            "Home" -> {
-                pageContent.addView(buildHomeDashboard())
+@Composable
+private fun NexoraDashboard() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nexora_preferences", Context.MODE_PRIVATE) }
+    var themeIndex by rememberSaveable { mutableStateOf(prefs.getInt("theme", 0).coerceIn(0, themes.lastIndex)) }
+    var fontIndex by rememberSaveable { mutableStateOf(prefs.getInt("font", 0).coerceIn(0, fontChoices.lastIndex)) }
+    var fontScale by rememberSaveable { mutableStateOf(prefs.getFloat("font_scale", 1f).coerceIn(.8f, 1.4f)) }
+    var language by rememberSaveable { mutableStateOf(prefs.getInt("language", 0).coerceIn(0, 5)) }
+    var uiStyle by rememberSaveable { mutableStateOf(prefs.getInt("ui_style", 0).coerceIn(0, uiStyles.lastIndex)) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var fingerprintEnabled by rememberSaveable { mutableStateOf(prefs.getBoolean("fingerprint_enabled", false)) }
+    var notificationsEnabled by rememberSaveable { mutableStateOf(prefs.getBoolean("notifications_enabled", false)) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsEnabled = granted
+        prefs.edit().putBoolean("notifications_enabled", granted).apply()
+        if (!granted) Toast.makeText(context, "Notification permission was not granted", Toast.LENGTH_SHORT).show()
+    }
+    val biometricAvailable = remember {
+        BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+    val biometricExecutor = remember { ContextCompat.getMainExecutor(context) }
+    val biometricPrompt = remember {
+        BiometricPrompt(context as FragmentActivity, biometricExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                fingerprintEnabled = true
+                prefs.edit().putBoolean("fingerprint_enabled", true).apply()
+                Toast.makeText(context, "Fingerprint lock enabled", Toast.LENGTH_SHORT).show()
             }
-            "Chart" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "LIVE MARKET CHART", "NIFTY 50")
-                pageContent.addView(buildChartCard())
-                addGap(pageContent, 18)
-                section(pageContent, "MARKET LEVELS", "SUPPORT & RESISTANCE")
-                pageContent.addView(buildLevels())
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                Toast.makeText(context, errString, Toast.LENGTH_SHORT).show()
             }
-            "AI" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "AI SIGNAL ENGINE", "CE / PE / WAIT")
-                pageContent.addView(buildSignalCard())
-                addGap(pageContent, 18)
-                section(pageContent, "SMART AI • NEXT 5M CANDLE", "GREEN / RED / WAIT")
-                pageContent.addView(buildNextCandleCard())
-                addGap(pageContent, 18)
-                section(pageContent, "MARKET INTELLIGENCE", "PRICE ACTION & TREND")
-                pageContent.addView(buildInsights())
-                addGap(pageContent, 18)
-                section(pageContent, "AI TRADE RISK METER", "RISK ASSESSMENT")
-                pageContent.addView(buildRiskMeter())
-            }
-            "Tools" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "TECHNICAL ANALYTICS", "INDICATORS")
-                pageContent.addView(buildIndicators())
-            }
-            "Alerts" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "SMART ALERTS", "NOTIFICATIONS")
-                pageContent.addView(buildAlerts())
-            }
-            "Reports" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "TRADING REPORTS", "MANUAL + AI PERFORMANCE")
-                pageContent.addView(buildReports())
-            }
-            "Settings" -> {
-                pageContent.addView(buildHeader())
-                addGap(pageContent, 14)
-                section(pageContent, "APP SETTINGS", "PERSONALIZE MGROW")
-                pageContent.addView(buildSettings())
-            }
-        }
-        addGap(pageContent, 12)
-        pageContent.addView(text("MGrow  /  ${page.uppercase()} SECTION", 10f, muted, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(12))
         })
-        renderBottomNavigation()
-        // Refresh whichever live-data widgets exist on the newly opened page.
-        latestSnapshot?.let { applyMarketSnapshot(it) }
     }
-
-    private fun renderBottomNavigation() {
-        bottomNav.removeAllViews()
-        bottomNav.orientation = LinearLayout.HORIZONTAL
-        bottomNav.gravity = Gravity.CENTER
-        bottomNav.setPadding(dp(6), dp(8), dp(6), dp(8))
-        bottomNav.background = rounded(Color.argb(245, 15, 27, 46), border, 18)
-        val items = listOf(
-            Triple("Home", "⌂", if (isMarathi()) "होम" else "Home"),
-            Triple("Chart", "▥", if (isMarathi()) "चार्ट" else "Chart"),
-            Triple("AI", "✦", "AI"),
-            Triple("Alerts", "♧", if (isMarathi()) "अलर्ट" else "Alerts"),
-            Triple("Tools", "⚙", if (isMarathi()) "टूल्स" else "Tools"),
-            Triple("Settings", "☷", if (isMarathi()) "सेटिंग" else "Settings")
-        )
-        items.forEach { item ->
-            val selected = currentPage == item.first
-            val tab = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(3), dp(3), dp(3), dp(3))
-                background = if (selected) rounded(Color.argb(70, 0, 213, 255), Color.argb(100, 0, 213, 255), 12) else null
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { showPage(item.first) }
+    var currentDateTime by remember { mutableStateOf(SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault()).format(Date())) }
+    LaunchedEffect(Unit) { while (true) { currentDateTime = SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault()).format(Date()); delay(1000) } }
+    var timeframe by rememberSaveable { mutableStateOf("5m") }
+    val marketIndices = listOf("NIFTY 50")
+    var selectedMarketIndex by rememberSaveable { mutableStateOf(prefs.getString("selected_market_index", "NIFTY 50") ?: "NIFTY 50") }
+    val centralSnapshot by CentralMarketHub.state.collectAsState()
+    LaunchedEffect(selectedMarketIndex, timeframe) {
+        CentralMarketHub.select(selectedMarketIndex, timeframe)
+    }
+    val activeAnalysis = centralSnapshot.analyses["$selectedMarketIndex|$timeframe"]
+    LaunchedEffect(centralSnapshot.lastEventAtMs, centralSnapshot.feedVerified) {
+        val lastTickAt = centralSnapshot.lastEventAtMs
+        if (centralSnapshot.feedVerified && lastTickAt != null) {
+            delay(31_000L)
+            if (System.currentTimeMillis() - lastTickAt > 30_000L) {
+                CentralMarketHub.invalidateFeed("STALE MARKET DATA")
             }
-            tab.addView(text(item.second, 19f, if (selected) cyan else muted, true).apply {
-                gravity = Gravity.CENTER
-            })
-            tab.addView(text(item.third, 9f, if (selected) cyan else muted, selected).apply {
-                gravity = Gravity.CENTER
-            })
-            bottomNav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
+    val feedStatus by (context as MainActivity).feedStatusState
 
-    private fun buildFeatureGrid(): View {
-        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        fun tile(title: String, subtitle: String, content: View): LinearLayout {
-            val column = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
-            }
-            val heading = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), 0, dp(2), dp(6))
-            }
-            heading.addView(text(title, 12f, white, true))
-            heading.addView(text(subtitle, 8f, muted, true))
-            column.addView(heading)
-            column.addView(content, LinearLayout.LayoutParams(-1, -2))
-            return column
-        }
-
-        fun addPair(left: LinearLayout, right: LinearLayout) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.TOP
-            }
-            row.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-            row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-            outer.addView(row)
-            addGap(outer, 14)
-        }
-
-        addPair(
-            tile("TECHNICAL ANALYTICS", "WAITING FOR LIVE FEED", buildIndicators()),
-            tile("MARKET LEVELS", "WAITING FOR LIVE FEED", buildLevels())
-        )
-        addPair(
-            tile("MARKET INTELLIGENCE", "LIVE FILTERS NOT ACTIVE YET", buildInsights()),
-            tile("SIGNAL ALERTS", "SETTINGS READY • TRIGGERS PENDING", buildAlerts())
-        )
-        return outer
-    }
-
-    private fun buildDateTimeView(): LinearLayout {
-        val dateClock = TextClock(this).apply {
-            format12Hour = "EEE, dd MMM yyyy"
-            format24Hour = "EEE, dd MMM yyyy"
-            textSize = 11f
-            setTextColor(muted)
-            timeZone = java.util.TimeZone.getDefault().id
-        }
-        val timeClock = TextClock(this).apply {
-            format12Hour = "hh:mm:ss a"
-            format24Hour = "HH:mm:ss"
-            textSize = 13f
-            setTextColor(cyan)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            timeZone = java.util.TimeZone.getDefault().id
-        }
-        val is24 = android.text.format.DateFormat.is24HourFormat(this)
-        dateClock.setFormat12Hour("EEE, dd MMM yyyy")
-        dateClock.setFormat24Hour("EEE, dd MMM yyyy")
-        timeClock.setFormat12Hour(if (is24) "HH:mm:ss" else "hh:mm:ss a")
-        timeClock.setFormat24Hour("HH:mm:ss")
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(dateClock)
-            addView(timeClock)
-        }
-    }
-
-    private fun buildHomeDashboard(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val brandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        brandRow.addView(text("MGrow AI", 21f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        brandRow.addView(pill("Dashboard", green))
-        root.addView(brandRow)
-        addGap(root, 6)
-        root.addView(buildDateTimeView())
-        addGap(root, 16)
-        root.addView(text("NIFTY 50", 29f, white, true))
-        addGap(root, 5)
-        root.addView(text("Market Overview  •  Live data जोडल्यावर अपडेट", 13f, muted, true))
-        addGap(root, 18)
-
-        fun feature(title: String, detail: String, symbol: String, destination: String): LinearLayout {
-            val glass = getSharedPreferences("mgrow_settings", MODE_PRIVATE)
-                .getString("theme", "Midnight") == "Blue Glass"
-            val iconColor = if (glass) Color.rgb(104, 205, 255) else cyan
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(14), dp(12), dp(14))
-                minimumHeight = dp(112)
-                background = if (glass) {
-                    GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(Color.argb(242, 38, 65, 103), Color.argb(224, 24, 42, 70))
-                    ).apply {
-                        cornerRadius = dp(22).toFloat()
-                        setStroke(dp(1), Color.argb(190, 105, 174, 235))
+    if (selectedMarketIndex !in marketIndices) selectedMarketIndex = "NIFTY 50"
+    var selectedTab by rememberSaveable { mutableStateOf("Home") }
+    val t = themes[themeIndex]
+    val compact = uiStyle == 2
+    val tabs = listOf("Home", "Markets", "AI Lab", "Reports", "Settings")
+    val density = LocalDensity.current
+    val selectedFont = appFont(fontIndex)
+    val baseTypography = MaterialTheme.typography
+    val selectedTypography = baseTypography.copy(
+        displayLarge = baseTypography.displayLarge.copy(fontFamily = selectedFont),
+        displayMedium = baseTypography.displayMedium.copy(fontFamily = selectedFont),
+        displaySmall = baseTypography.displaySmall.copy(fontFamily = selectedFont),
+        headlineLarge = baseTypography.headlineLarge.copy(fontFamily = selectedFont),
+        headlineMedium = baseTypography.headlineMedium.copy(fontFamily = selectedFont),
+        headlineSmall = baseTypography.headlineSmall.copy(fontFamily = selectedFont),
+        titleLarge = baseTypography.titleLarge.copy(fontFamily = selectedFont),
+        titleMedium = baseTypography.titleMedium.copy(fontFamily = selectedFont),
+        titleSmall = baseTypography.titleSmall.copy(fontFamily = selectedFont),
+        bodyLarge = baseTypography.bodyLarge.copy(fontFamily = selectedFont),
+        bodyMedium = baseTypography.bodyMedium.copy(fontFamily = selectedFont),
+        bodySmall = baseTypography.bodySmall.copy(fontFamily = selectedFont),
+        labelLarge = baseTypography.labelLarge.copy(fontFamily = selectedFont),
+        labelMedium = baseTypography.labelMedium.copy(fontFamily = selectedFont),
+        labelSmall = baseTypography.labelSmall.copy(fontFamily = selectedFont)
+    )
+    CompositionLocalProvider(
+        LocalTextStyle provides selectedTypography.bodyMedium,
+        LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * fontScale)
+    ) {
+    MaterialTheme(typography = selectedTypography) {
+    Surface(modifier = Modifier.fillMaxSize().statusBarsPadding(), color = if (uiStyle == 3) t.panel else t.bg) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 15.dp)
+            ) {
+                if (selectedTab == "Home") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(t.accent.copy(alpha = .16f)).border(1.dp, t.accent.copy(alpha = .7f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        Image(painter = painterResource(id = R.drawable.nexora_full_logo), contentDescription = "NEXORA AI logo", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                     }
-                } else rounded(surface, border, 18)
-                elevation = if (glass) dp(7).toFloat() else dp(2).toFloat()
-                isClickable = true
-                isFocusable = true
-                contentDescription = "$title. $detail"
-                setOnClickListener { showPage(destination) }
-
-                val titleRow = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                val iconChip = TextView(this@MainActivity).apply {
-                    text = symbol
-                    textSize = 21f
-                    gravity = Gravity.CENTER
-                    setTextColor(iconColor)
-                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(Color.argb(115, 40, 145, 220), Color.argb(90, 91, 91, 205))
-                    ).apply {
-                        cornerRadius = dp(13).toFloat()
-                        setStroke(dp(1), Color.argb(145, 105, 190, 255))
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("NEXORA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        Text("AI MARKET INTELLIGENCE", color = t.accent, fontSize = 8.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
                     }
-                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                        rightMargin = dp(9)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val verifiedLive = centralSnapshot.feedVerified
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (verifiedLive) t.positive else Color(0xFFFFB85C)))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (verifiedLive) "LIVE" else "NOT LIVE", color = if (verifiedLive) t.positive else Color(0xFFFFB85C), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Text(feedStatus.replace('_', ' '), color = MutedText, fontSize = 7.sp)
                     }
                 }
-                titleRow.addView(iconChip)
-                titleRow.addView(text(title, 15f, white, true))
-                addView(titleRow)
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(1, dp(8)))
-                addView(text(detail, 12f, muted))
-            }
-        }
 
-        fun addFeatureRow(left: View, right: View) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.TOP
-            }
-            row.addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(7) })
-            row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(7) })
-            root.addView(row)
-            addGap(root, 10)
-        }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(tr(language, "Market Overview"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .5.sp)
+                        Text("Your trading intelligence cockpit", color = MutedText, fontSize = 10.sp)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(9.dp)).background(t.panel).border(1.dp, t.accent.copy(alpha = .35f), RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                        Text(currentDateTime, color = t.accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
 
-        addFeatureRow(
-            feature("Market Overview", "Price, Trend, Chart", "↗", "Chart"),
-            feature("AI Signals", "CE / PE / WAIT", "✦", "AI")
-        )
-        addFeatureRow(
-            feature("Technical Analysis", "VWAP, EMA, RSI • Feed required", "⌁", "Tools"),
-            feature("Option Chain", "Planned after data integration", "⛓", "Chart")
-        )
-        addFeatureRow(
-            feature("AI Intelligence", "Filters activate with live candles", "◎", "AI"),
-            feature("Risk Manager", "Risk score • Live data required", "⬡", "AI")
-        )
-        val alertsTile = feature("Alerts", "Preferences ready • Triggers pending", "♧", "Alerts")
-        alertsTile.layoutParams = LinearLayout.LayoutParams(-1, -2)
-        root.addView(alertsTile)
-        addGap(root, 10)
-        val reportsTile = feature("Reports", "Manual Trades • AI Signals • Performance", "▤", "Reports")
-        reportsTile.layoutParams = LinearLayout.LayoutParams(-1, -2)
-        root.addView(reportsTile)
-        addGap(root, 10)
-        val note = text("Select a card or use the bottom navigation to open each section.", 11f, muted, true)
-        note.gravity = Gravity.CENTER
-        root.addView(note)
-        return root
-    }
-
-    private fun isMarathi(): Boolean =
-        getSharedPreferences("mgrow_settings", MODE_PRIVATE).getString("language", "English") == "मराठी"
-
-    private fun applySavedAppearance() {
-        val prefs = getSharedPreferences("mgrow_settings", MODE_PRIVATE)
-        when (prefs.getString("theme", "Midnight")) {
-            "Pure Black" -> {
-                bg = Color.rgb(0, 0, 0); surface = Color.rgb(18, 18, 22)
-                surface2 = Color.rgb(24, 27, 35); border = Color.rgb(70, 82, 105)
-                muted = Color.rgb(205, 215, 230); white = Color.WHITE
-            }
-            "Ocean Blue" -> {
-                bg = Color.rgb(5, 25, 45); surface = Color.rgb(18, 48, 72)
-                surface2 = Color.rgb(20, 62, 88); border = Color.rgb(50, 125, 155)
-                muted = Color.rgb(195, 220, 235); white = Color.WHITE
-            }
-            "Blue Glass" -> {
-                bg = Color.rgb(13, 24, 45)
-                surface = Color.argb(226, 28, 43, 69)
-                surface2 = Color.argb(238, 40, 61, 96)
-                border = Color.argb(220, 88, 151, 220)
-                muted = Color.rgb(190, 211, 238)
-                white = Color.rgb(248, 251, 255)
-            }
-            "Graphite" -> {
-                bg = Color.rgb(19, 21, 27); surface = Color.rgb(38, 42, 52)
-                surface2 = Color.rgb(48, 54, 66); border = Color.rgb(95, 105, 125)
-                muted = Color.rgb(210, 215, 225); white = Color.WHITE
-            }
-            else -> {
-                bg = Color.rgb(16, 24, 39); surface = Color.argb(224, 29, 43, 67)
-                surface2 = Color.argb(236, 36, 54, 83); border = Color.argb(210, 75, 101, 139)
-                muted = Color.rgb(195, 208, 226); white = Color.WHITE
-            }
-        }
-        green = Color.rgb(0, 200, 150)
-        red = Color.rgb(255, 85, 119)
-        amber = Color.rgb(255, 200, 87)
-        cyan = when (prefs.getString("accent", "Cyan")) {
-            "Violet" -> Color.rgb(167, 110, 255)
-            "Blue" -> Color.rgb(65, 145, 255)
-            "Green" -> Color.rgb(0, 220, 145)
-            "Orange" -> Color.rgb(255, 145, 55)
-            "Red" -> Color.rgb(255, 75, 95)
-            "Pink" -> Color.rgb(255, 90, 180)
-            "Gold" -> Color.rgb(255, 195, 55)
-            "Teal" -> Color.rgb(0, 190, 180)
-            else -> Color.rgb(0, 213, 255)
-        }
-    }
-
-
-    private fun loadReportRecords(key: String): org.json.JSONArray {
-        val raw = getSharedPreferences("mgrow_reports", MODE_PRIVATE).getString(key, "[]") ?: "[]"
-        return try { org.json.JSONArray(raw) } catch (_: Exception) { org.json.JSONArray() }
-    }
-
-    private fun saveReportRecords(key: String, records: org.json.JSONArray) {
-        getSharedPreferences("mgrow_reports", MODE_PRIVATE).edit()
-            .putString(key, records.toString()).apply()
-    }
-
-    private fun recordAiSignal(decision: SignalDecision, price: Double, receivedAt: Long) {
-        val key = "${decision.bias.name}|${decision.confirmed}|${decision.trend}"
-        if (key == lastAiSignalKey) return
-        lastAiSignalKey = key
-        val records = loadReportRecords("ai_signals")
-        val item = org.json.JSONObject().apply {
-            put("time", receivedAt)
-            put("bias", decision.bias.name)
-            put("confirmed", decision.confirmed)
-            put("trend", decision.trend)
-            put("price", price)
-            put("reason", decision.reasons.joinToString("; "))
-        }
-        records.put(item)
-        while (records.length() > 500) records.remove(0)
-        saveReportRecords("ai_signals", records)
-    }
-
-    private fun buildReports(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val manual = loadReportRecords("manual_trades")
-        val signals = loadReportRecords("ai_signals")
-        var totalPnl = 0.0
-        var wins = 0
-        var losses = 0
-        for (i in 0 until manual.length()) {
-            val trade = manual.optJSONObject(i) ?: continue
-            val pnl = trade.optDouble("pnl", 0.0)
-            totalPnl += pnl
-            if (pnl > 0.0) wins++ else if (pnl < 0.0) losses++
-        }
-        val confirmed = (0 until signals.length()).count {
-            signals.optJSONObject(it)?.optBoolean("confirmed", false) == true
-        }
-        val ceCount = (0 until signals.length()).count {
-            signals.optJSONObject(it)?.optString("bias") == TradeBias.BUY_CE.name
-        }
-        val peCount = (0 until signals.length()).count {
-            signals.optJSONObject(it)?.optString("bias") == TradeBias.BUY_PE.name
-        }
-        val waitCount = (0 until signals.length()).count {
-            signals.optJSONObject(it)?.optString("bias") == TradeBias.WAIT.name
-        }
-
-        val summary = card()
-        summary.addView(text("MANUAL TRADE PERFORMANCE", 11f, cyan, true))
-        addGap(summary, 5)
-        summary.addView(text(
-            String.format(java.util.Locale.US, "₹ %+.2f", totalPnl),
-            27f, if (totalPnl >= 0.0) green else red, true
-        ))
-        summary.addView(text("Gross P&L • before brokerage, taxes and slippage", 10f, muted))
-        addGap(summary, 10)
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        metrics.addView(metric("TRADES", manual.length().toString()), LinearLayout.LayoutParams(0, -2, 1f))
-        metrics.addView(metric("WINS", wins.toString(), green), LinearLayout.LayoutParams(0, -2, 1f))
-        metrics.addView(metric("LOSSES", losses.toString(), red), LinearLayout.LayoutParams(0, -2, 1f))
-        summary.addView(metrics)
-        root.addView(summary)
-        addGap(root, 12)
-
-        val addTrade = Button(this).apply {
-            text = if (isMarathi()) "＋ मॅन्युअल ट्रेड जोडा" else "＋ ADD MANUAL TRADE"
-            setOnClickListener { showManualTradeDialog() }
-        }
-        root.addView(addTrade, LinearLayout.LayoutParams(-1, dp(48)))
-        addGap(root, 12)
-
-        val aiCard = card()
-        aiCard.addView(text("AI SIGNAL PERFORMANCE LOG", 11f, cyan, true))
-        addGap(aiCard, 7)
-        aiCard.addView(text("Recorded signal changes: ${signals.length()}", 20f, white, true))
-        aiCard.addView(text(
-            "CE: $ceCount   •   PE: $peCount   •   WAIT: $waitCount   •   Confirmed: $confirmed",
-            11f, muted
-        ))
-        addGap(aiCard, 5)
-        aiCard.addView(text(
-            if (signals.length() == 0) "No validated live AI signals recorded yet. Sample chart signals are not included."
-            else "This is a signal log, not a win-rate report. Signal outcomes need subsequent validated market candles.",
-            10f, amber
-        ))
-        root.addView(aiCard)
-        addGap(root, 12)
-
-        val history = card()
-        history.addView(text("RECENT MANUAL TRADES", 11f, cyan, true))
-        addGap(history, 7)
-        if (manual.length() == 0) {
-            history.addView(text("No manual trades recorded yet.", 12f, muted))
-        } else {
-            val formatter = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
-            for (i in manual.length() - 1 downTo maxOf(0, manual.length() - 10)) {
-                val trade = manual.optJSONObject(i) ?: continue
-                val side = trade.optString("side", "CE")
-                val pnl = trade.optDouble("pnl", 0.0)
-                val line = "$side • Qty ${trade.optInt("qty")} • Entry ₹${trade.optDouble("entry")} • Exit ₹${trade.optDouble("exit")} • P&L ₹${String.format(java.util.Locale.US, "%.2f", pnl)}"
-                history.addView(text(line, 11f, if (pnl >= 0.0) green else red, true))
-                history.addView(text(formatter.format(java.util.Date(trade.optLong("time"))), 9f, muted))
-                addGap(history, 5)
-            }
-        }
-        root.addView(history)
-        addGap(root, 12)
-
-        val export = Button(this).apply {
-            text = "SHARE REPORT DATA (CSV)"
-            setOnClickListener { shareReportsCsv() }
-        }
-        root.addView(export, LinearLayout.LayoutParams(-1, dp(48)))
-        addGap(root, 6)
-        root.addView(text(
-            "Reports are saved locally on this phone. Manual P&L is gross and does not include charges. AI signal accuracy will be calculated only after outcome tracking is implemented.",
-            10f, amber
-        ))
-        return root
-    }
-
-    private fun showManualTradeDialog() {
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
-        val sideSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("BUY CE", "BUY PE"))
-        }
-        fun input(hint: String, type: Int): EditText = EditText(this).apply {
-            this.hint = hint
-            inputType = type
-            setSingleLine(true)
-        }
-        val entry = input("Entry premium (₹)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val exit = input("Exit premium (₹)", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val qty = input("Quantity (units)", android.text.InputType.TYPE_CLASS_NUMBER)
-        form.addView(text("OPTION SIDE", 10f, muted, true))
-        form.addView(sideSpinner)
-        form.addView(entry)
-        form.addView(exit)
-        form.addView(qty)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Add Manual Trade")
-            .setView(form)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("SAVE TRADE", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val buy = entry.text.toString().toDoubleOrNull()
-                val sell = exit.text.toString().toDoubleOrNull()
-                val quantity = qty.text.toString().toIntOrNull()
-                if (buy == null || sell == null || !buy.isFinite() || !sell.isFinite() ||
-                    buy <= 0.0 || sell <= 0.0 || quantity == null || quantity <= 0
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.panel).border(1.dp, t.accent.copy(alpha = .65f), RoundedCornerShape(22.dp)).padding(17.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
-                    Toast.makeText(this, "Enter valid entry, exit and quantity.", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val pnl = (sell - buy) * quantity
-                val side = if (sideSpinner.selectedItemPosition == 0) "BUY CE" else "BUY PE"
-                val records = loadReportRecords("manual_trades")
-                records.put(org.json.JSONObject().apply {
-                    put("time", System.currentTimeMillis())
-                    put("side", side)
-                    put("entry", buy)
-                    put("exit", sell)
-                    put("qty", quantity)
-                    put("pnl", pnl)
-                })
-                while (records.length() > 1000) records.remove(0)
-                saveReportRecords("manual_trades", records)
-                dialog.dismiss()
-                showPage("Reports")
-                Toast.makeText(this, "Manual trade saved.", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
-    }
-
-    private fun shareReportsCsv() {
-        val manual = loadReportRecords("manual_trades")
-        val signals = loadReportRecords("ai_signals")
-        val csv = StringBuilder()
-        csv.append("MANUAL TRADES\nTime,Side,Entry,Exit,Quantity,Gross P&L\n")
-        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-        for (i in 0 until manual.length()) {
-            val t = manual.optJSONObject(i) ?: continue
-            csv.append(formatter.format(java.util.Date(t.optLong("time")))).append(',')
-                .append(t.optString("side")).append(',')
-                .append(t.optDouble("entry")).append(',')
-                .append(t.optDouble("exit")).append(',')
-                .append(t.optInt("qty")).append(',')
-                .append(t.optDouble("pnl")).append('\n')
-        }
-        csv.append("\nAI SIGNAL LOG\nTime,Bias,Confirmed,Trend,Index Price,Reason\n")
-        for (i in 0 until signals.length()) {
-            val s = signals.optJSONObject(i) ?: continue
-            val safeReason = s.optString("reason").replace(",", " ").replace("\n", " ")
-            csv.append(formatter.format(java.util.Date(s.optLong("time")))).append(',')
-                .append(s.optString("bias")).append(',')
-                .append(s.optBoolean("confirmed")).append(',')
-                .append(s.optString("trend")).append(',')
-                .append(s.optDouble("price")).append(',')
-                .append(safeReason).append('\n')
-        }
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
-            putExtra(Intent.EXTRA_SUBJECT, "MGrow Trading Reports")
-            putExtra(Intent.EXTRA_TEXT, csv.toString())
-        }
-        startActivity(Intent.createChooser(send, "Share MGrow report data"))
-    }
-
-    private fun buildSettings(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val prefs = getSharedPreferences("mgrow_settings", MODE_PRIVATE)
-
-        fun settingRow(title: String, subtitle: String, action: () -> Unit): View {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = rounded(surface, border, 14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
-            }
-            row.addView(text(title, 15f, white, true))
-            row.addView(text(subtitle, 11f, muted))
-            return row
-        }
-
-        val themes = arrayOf("Midnight", "Pure Black", "Ocean Blue", "Blue Glass", "Graphite")
-        root.addView(settingRow(
-            if (isMarathi()) "अॅप थीम" else "App Theme",
-            (prefs.getString("theme", "Midnight") ?: "Midnight") + "  •  5 display themes"
-        ) {
-            AlertDialog.Builder(this).setTitle("Choose app theme")
-                .setSingleChoiceItems(themes, themes.indexOf(prefs.getString("theme", "Midnight"))) { dialog, which ->
-                    prefs.edit().putString("theme", themes[which]).apply()
-                    dialog.dismiss()
-                    recreate()
-                }.setNegativeButton("Cancel", null).show()
-        })
-        addGap(root, 9)
-        val accents = arrayOf("Cyan", "Violet", "Blue", "Green", "Orange", "Red", "Pink", "Gold", "Teal")
-        root.addView(settingRow(
-            "Accent Colour",
-            (prefs.getString("accent", "Cyan") ?: "Cyan") + "  •  9 colour choices"
-        ) {
-            AlertDialog.Builder(this).setTitle("Choose accent colour")
-                .setSingleChoiceItems(accents, accents.indexOf(prefs.getString("accent", "Cyan"))) { dialog, which ->
-                    prefs.edit().putString("accent", accents[which]).apply()
-                    dialog.dismiss()
-                    recreate()
-                }.setNegativeButton("Cancel", null).show()
-        })
-        addGap(root, 9)
-        val languages = arrayOf("English", "मराठी", "हिन्दी", "ગુજરાતી", "தமிழ்", "తెలుగు")
-        root.addView(settingRow(
-            if (isMarathi()) "भाषा / Language" else "Language",
-            (prefs.getString("language", "English") ?: "English") + "  •  6 languages"
-        ) {
-            AlertDialog.Builder(this).setTitle("Choose language")
-                .setSingleChoiceItems(languages, languages.indexOf(prefs.getString("language", "English"))) { dialog, which ->
-                    prefs.edit().putString("language", languages[which]).apply()
-                    dialog.dismiss()
-                    recreate()
-                }.setNegativeButton("Cancel", null).show()
-        })
-        addGap(root, 9)
-        addGap(root, 12)
-        section(root, if (isMarathi()) "मार्केट डेटा कनेक्शन" else "MARKET DATA CONNECTION")
-        val connectionCard = card()
-        connectionCard.addView(text("UPSTOX • CLOUDFLARE WORKER", 11f, cyan, true))
-        addGap(connectionCard, 6)
-        workerConnectionDetailView = text("Upstox Worker • Checking connection…", 11f, muted)
-        connectionCard.addView(workerConnectionDetailView)
-        addGap(connectionCard, 8)
-        val testConnectionButton = Button(this).apply {
-            text = if (isMarathi()) "कनेक्शन पुन्हा तपासा" else "TEST / REFRESH CONNECTION"
-            setOnClickListener {
-                isEnabled = false
-                val feed = marketDataFeed
-                if (feed is MarketDataForegroundService) {
-                    feed.refreshNow {
-                        runOnUiThread { isEnabled = true }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("◈", color = t.accent, fontSize = 19.sp)
+                            Spacer(Modifier.width(7.dp))
+                            Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(if (activeAnalysis?.isValid == true) "●  ANALYSIS READY" else "●  MARKET DATA UNAVAILABLE", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
-                } else {
-                    isEnabled = true
-                    updateFeedStatus(FeedConnectionState.OFFLINE, "Background market service is not connected")
-                }
-            }
-        }
-        connectionCard.addView(testConnectionButton, LinearLayout.LayoutParams(-1, dp(46)))
-        addGap(connectionCard, 5)
-        connectionCard.addView(text("Read-only market data. Broker credentials stay on the secure server; no order execution.", 10f, amber))
-        root.addView(connectionCard)
-        addGap(root, 12)
-        section(root, if (isMarathi()) "सूचना आणि अलर्ट" else "NOTIFICATIONS & ALERTS")
-        root.addView(buildAlerts())
-        addGap(root, 12)
-        section(root, if (isMarathi()) "सुरक्षा / SECURITY" else "SECURITY")
-        val appLock = Switch(this).apply {
-            text = if (isMarathi()) "फिंगरप्रिंट / बायोमेट्रिक App Lock" else "Fingerprint / Biometric App Lock"
-            setTextColor(white)
-            isChecked = prefs.getBoolean("app_lock_enabled", false)
-            setOnCheckedChangeListener { _, checked ->
-                if (checked) {
-                    val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-                    if (!keyguard.isDeviceSecure) {
-                        isChecked = false
-                        Toast.makeText(this@MainActivity, "First set a phone PIN, pattern or password in Android Settings.", Toast.LENGTH_LONG).show()
-                    } else {
-                        prefs.edit().putBoolean("app_lock_enabled", true).apply()
-                        appUnlocked = false
-                        authenticateAppLock()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(activeAnalysis?.let { "UP ${it.upProbability}% / DOWN ${it.downProbability}%" } ?: "— — —", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = .2.sp)
+                            Text(activeAnalysis?.status ?: "Waiting for verified live feed", color = MutedText, fontSize = 9.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("LIVE STATUS", color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true) activeAnalysis.verdict.name else "NOT LIVE", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
-                } else {
-                    prefs.edit().putBoolean("app_lock_enabled", false).apply()
-                    appUnlocked = true
-                    authenticationInProgress = false
-                }
-            }
-        }
-        root.addView(appLock)
-        root.addView(text(
-            if (isMarathi()) "App background मध्ये गेल्यावर पुन्हा लॉक होईल. Fingerprint/Face किंवा फोनचा PIN वापरता येईल." else
-                "MGrow locks again when you leave the app. Unlock with fingerprint/face or your phone PIN, pattern or password.",
-            10f, muted
-        ))
-        addGap(root, 12)
-        section(root, if (isMarathi()) "इतर पर्याय" else "OTHER OPTIONS")
-        val keepAwake = Switch(this).apply {
-            text = if (isMarathi()) "स्क्रीन चालू ठेवा" else "Keep screen awake"
-            setTextColor(white)
-            isChecked = prefs.getBoolean("keep_awake", false)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("keep_awake", checked).apply()
-                if (checked) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-        root.addView(keepAwake)
-        if (prefs.getBoolean("keep_awake", false)) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        addGap(root, 8)
-        root.addView(text(
-            if (isMarathi()) "टीप: Theme बदलल्यावर अॅप पुन्हा उघडेल. काही तांत्रिक/ट्रेडिंग संज्ञा English मध्येच राहतील." else
-                "Note: The app restarts to apply a theme. Some technical and trading terms remain in English.",
-            10f, amber
-        ))
-        return root
-    }
-
-    private fun buildHeader(): View {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(text("MGrow", 24f, white, true))
-        titleCol.addView(text("AI NIFTY OPTIONS TERMINAL", 9f, cyan, true))
-        wrap.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
-        wrap.addView(buildDateTimeView())
-        headerModePill = pill("● CONNECTING", cyan)
-        wrap.addView(headerModePill)
-        return wrap
-    }
-
-    private fun buildMarketCard(): View {
-        val box = card()
-        box.background = rounded(Color.argb(235, 25, 39, 62), Color.argb(220, 74, 101, 140), 22)
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(text("NIFTY 50", 13f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(helpButton(
-            "NIFTY 50",
-            "NIFTY 50 हा भारतातील प्रमुख 50 कंपन्यांचा निर्देशांक आहे. येथे feed मधून आलेली शेवटची validated किंमत, बदल आणि दिवसाचे High/Low दिसतील.",
-            "NIFTY 50 is an index of 50 major Indian companies. This card shows the latest validated feed price, change, and day high/low."
-        ))
-        feedStatusView = pill("● FEED OFFLINE", amber)
-        top.addView(feedStatusView)
-        box.addView(top)
-        addGap(box, 10)
-        indexPriceView = text("— — — — —", 30f, white, true)
-        box.addView(indexPriceView)
-        indexHintView = text("No market feed attached. Sample chart is not live data.", 11f, muted)
-        box.addView(indexHintView)
-        addGap(box, 13)
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        metrics.addView(dynamicMetric("CHANGE", "—", muted) { changeValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        metrics.addView(dynamicMetric("DAY HIGH", "—", white) { dayHighValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        metrics.addView(dynamicMetric("DAY LOW", "—", white) { dayLowValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(metrics)
-        return box
-    }
-
-    private fun buildSignalCard(): View {
-        val box = card()
-        box.background = rounded(Color.argb(238, 29, 43, 67), Color.argb(225, 75, 101, 139), 22)
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(text("AI MARKET SETUP", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(helpButton(
-            "BUY CE / BUY PE / WAIT",
-            "BUY CE म्हणजे Call Option खरेदीचा विचार; BUY PE म्हणजे Put Option खरेदीचा विचार; WAIT म्हणजे setup पूर्ण नाही. SignalEngine फक्त validated candles तपासतो. ही सूचना आहे, ऑर्डर नाही.",
-            "BUY CE suggests considering a Call; BUY PE suggests considering a Put; WAIT means the setup is incomplete. SignalEngine evaluates validated candles only. This is not an order."
-        ))
-        signalStatusView = pill("WAITING FOR LIVE DATA", amber)
-        top.addView(signalStatusView)
-        box.addView(top)
-        addGap(box, 8)
-        signalBiasView = text("WAIT", 34f, amber, true)
-        box.addView(signalBiasView)
-        signalReasonView = text("Signal engine is on standby until a real market feed is attached.", 12f, white)
-        box.addView(signalReasonView)
-        addGap(box, 12)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(dynamicMetric("TREND", "—", muted) { signalTrendValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(dynamicMetric("5M SETUP", "—", muted) { signalSetupValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(dynamicMetric("1M CONFIRM", "—", muted) { signalConfirmValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(row)
-        addGap(box, 8)
-        box.addView(text("No fabricated prices or sample candles are used by the signal engine.", 10f, amber))
-        return box
-    }
-
-    private fun buildChartCard(): View {
-        val box = card()
-        val tfRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tf5 = text("5 MIN", 12f, cyan, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(15), dp(8), dp(15), dp(8))
-            background = rounded(Color.argb(205, 50, 42, 83), cyan, 12)
-            setOnClickListener { setTf("5 MIN") }
-        }
-        tf1 = text("1 MIN", 12f, muted, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(15), dp(8), dp(15), dp(8))
-            background = rounded(surface2)
-            setOnClickListener { setTf("1 MIN") }
-        }
-        tfRow.addView(tf5)
-        tfRow.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
-        tfRow.addView(tf1)
-        tfRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        tfRow.addView(helpButton(
-            "5 MIN / 1 MIN",
-            "5 MIN मुख्य trend पाहण्यासाठी आणि 1 MIN entry confirmation साठी आहे. Feed जोडलेला नसेल तर chart स्पष्टपणे SAMPLE दाखवतो.",
-            "Use 5 MIN for the main trend and 1 MIN for entry confirmation. Without a connected feed, the chart is clearly marked SAMPLE."
-        ))
-        chartModePill = pill("SAMPLE CHART", amber)
-        tfRow.addView(chartModePill)
-        box.addView(tfRow)
-        addGap(box, 10)
-        chart = DemoChart()
-        box.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
-        addGap(box, 7)
-        chartModeNoteView = text("SIMULATED PREVIEW  •  LIVE FEED NOT CONNECTED", 10f, amber)
-        box.addView(chartModeNoteView)
-        return box
-    }
-
-    private fun buildIndicators(): View {
-        val box = card()
-        val rows = listOf(
-            Triple("VWAP", "—", cyan),
-            Triple("EMA 9", "—", green),
-            Triple("EMA 21", "—", amber),
-            Triple("RSI (14)", "—", white)
-        )
-        rows.forEachIndexed { i, item ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(text(item.first, 13f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-            val indicatorHelp = when (item.first) {
-                "VWAP" -> Pair("VWAP म्हणजे दिवसभरातील volume नुसार मोजलेली सरासरी किंमत. किंमत VWAP च्या वर/खाली आहे का ते trend समजण्यासाठी पाहतात.", "VWAP is the volume-weighted average price for the session. Traders compare price with VWAP to assess intraday direction.")
-                "EMA 9" -> Pair("EMA 9 हा अलीकडील 9 candles च्या किमतींना जास्त महत्त्व देणारा moving average आहे. तो अल्पकालीन trend दाखवतो.", "EMA 9 is a moving average that gives more weight to recent prices across 9 periods. It helps show short-term direction.")
-                "EMA 21" -> Pair("EMA 21 हा 21 periods चा moving average आहे. EMA 9 सोबत तुलना करून trend समजण्यास मदत होते.", "EMA 21 is a 21-period moving average. Comparing it with EMA 9 can help assess the trend.")
-                else -> Pair("RSI (14) हा momentum indicator आहे. साधारण 70 पेक्षा वर overbought आणि 30 पेक्षा खाली oversold स्थितीचा संकेत असू शकतो; एकट्या RSI वर ट्रेड घेऊ नये.", "RSI (14) is a momentum indicator. Readings above 70 may indicate overbought and below 30 may indicate oversold conditions; do not trade using RSI alone.")
-            }
-            row.addView(helpButton(item.first, indicatorHelp.first, indicatorHelp.second))
-            val valueView = text(item.second, 14f, item.third, true)
-            when (item.first) {
-                "VWAP" -> vwapValueView = valueView
-                "EMA 9" -> ema9ValueView = valueView
-                "EMA 21" -> ema21ValueView = valueView
-                "RSI (14)" -> rsiValueView = valueView
-            }
-            row.addView(valueView)
-            box.addView(row)
-            if (i != rows.lastIndex) {
-                val line = View(this).apply { setBackgroundColor(border) }
-                box.addView(line, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(9); bottomMargin = dp(9) })
-            }
-        }
-        return box
-    }
-
-    private fun buildLevels(): View {
-        val box = card()
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(dynamicMetric("RESISTANCE", "—", red) { resistanceValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(dynamicMetric("SUPPORT", "—", green) { supportValueView = it }, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(row)
-        addGap(box, 12)
-        box.addView(text("CPR  —     Previous High / Low  —     Opening Range  —", 11f, muted))
-        box.addView(text("Support/resistance use validated 5-minute candles; other levels remain pending.", 10f, amber))
-        return box
-    }
-
-    private fun buildInsights(): View {
-        val box = card()
-        box.addView(text("MARKET BIAS", 10f, muted, true))
-        marketBiasView = text("Awaiting validated 5-minute candles", 16f, white, true)
-        box.addView(marketBiasView)
-        addGap(box, 6)
-        marketDetailView = text("Volume confirmation • False-breakout filter • Trend strength", 11f, muted)
-        box.addView(marketDetailView)
-        addGap(box, 8)
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun metric(label: String, setter: (TextView) -> Unit) {
-            val value = pill("$label: —", muted)
-            setter(value)
-            chips.addView(value)
-        }
-        metric("SUPERTREND") { supertrendView = it }
-        chips.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        metric("MACD") { macdView = it }
-        chips.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        metric("ADX") { adxView = it }
-        box.addView(chips)
-        return box
-    }
-
-    private fun buildNextCandleCard(): View {
-        val box = card()
-        box.background = rounded(Color.argb(238, 22, 38, 58), Color.argb(210, 0, 213, 255), 22)
-        val titleRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        titleRow.addView(text("NEXT 5-MINUTE CANDLE", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        titleRow.addView(helpButton(
-            "SMART AI NEXT CANDLE",
-            "पुढील 5 मिनिटांच्या candle ची दिशा 5M indicators, market trend, support/resistance, price action आणि 1M retest/rejection वापरून अंदाजली जाते. Option Chain live उपलब्ध नसेल तर तो वापरला जात नाही. WAIT म्हणजे पुरेशी पुष्टी नाही.",
-            "Estimates the next 5-minute candle direction using 5M indicators, market trend, support/resistance, price action and 1M retest/rejection. Option Chain is excluded unless live data is available. WAIT means confirmation is insufficient. This is a heuristic, not a validated probability."
-        ))
-        box.addView(titleRow)
-        addGap(box, 9)
-        nextCandleDirectionView = text("WAIT", 30f, amber, true)
-        box.addView(nextCandleDirectionView)
-        nextCandleConfidenceView = text("Heuristic confidence: —", 11f, muted, true)
-        box.addView(nextCandleConfidenceView)
-        addGap(box, 7)
-        nextCandleReasonView = text("Waiting for fresh 5M and 1M candles.", 11f, white)
-        box.addView(nextCandleReasonView)
-        addGap(box, 7)
-        box.addView(text("Option Chain: not connected • excluded from calculation", 10f, amber))
-        box.addView(text("Read-only analysis • No orders • Confidence is not a win probability", 10f, muted))
-        return box
-    }
-
-    private fun updateNextCandlePrediction(result: NextCandlePrediction?) {
-        val direction = result?.direction ?: NextCandleDirection.WAIT
-        val label = when (direction) {
-            NextCandleDirection.GREEN -> "Next Candle is 🟢 GREEN"
-            NextCandleDirection.RED -> "Next Candle is 🔴 RED"
-            NextCandleDirection.WAIT -> "WAIT"
-        }
-        val tint = when (direction) {
-            NextCandleDirection.GREEN -> green
-            NextCandleDirection.RED -> red
-            NextCandleDirection.WAIT -> amber
-        }
-        nextCandleDirectionView?.text = label
-        nextCandleDirectionView?.setTextColor(tint)
-        nextCandleConfidenceView?.text = result?.heuristicConfidence?.let {
-            "Heuristic confidence score: $it/100 • Not a statistical probability"
-        } ?: "Heuristic confidence: unavailable"
-        nextCandleReasonView?.text = result?.reasons?.joinToString(" • ")
-            ?: "Waiting for fresh validated market data."
-    }
-
-    private fun updateMarketIntelligence(result: MarketIntelligenceSnapshot?) {
-        marketBiasView?.text = result?.bias ?: "Waiting for fresh market data"
-        marketDetailView?.text = result?.let {
-            "Trend strength " + (it.adx?.let { value -> String.format(java.util.Locale.US, "%.1f", value) } ?: "N/A") +
-                " • Volume " + it.volumeStatus + " • Breakout " + it.breakoutStatus
-        } ?: "Market intelligence paused until fresh validated candles arrive."
-        supertrendView?.text = "SUPERTREND: " + (result?.supertrend ?: "N/A")
-        macdView?.text = "MACD: " + (result?.macd ?: "N/A")
-        adxView?.text = "ADX: " + (result?.adx?.let { value -> String.format(java.util.Locale.US, "%.1f", value) } ?: "N/A")
-        val tint = if (result == null) muted else when (result.bias) {
-            "BULLISH" -> green
-            "BEARISH" -> red
-            else -> amber
-        }
-        marketBiasView?.setTextColor(tint)
-    }
-
-    private fun buildAlerts(): View {
-        val box = card()
-        box.addView(text("NOTIFICATION SETTINGS", 10f, cyan, true))
-        addGap(box, 6)
-
-        val categorySwitches = mutableListOf<Switch>()
-        fun alertSwitch(label: String, key: String) {
-            val alertPrefs = getSharedPreferences("mgrow_alerts", MODE_PRIVATE)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            row.addView(text(label, 12f, white), LinearLayout.LayoutParams(0, -2, 1f))
-            val toggle = Switch(this).apply {
-                isChecked = alertPrefs.getBoolean(key, false)
-                setOnCheckedChangeListener { _, checked ->
-                    alertPrefs.edit().putBoolean(key, checked).apply()
-                }
-            }
-            if (key == "enabled") {
-                toggle.setOnCheckedChangeListener { _, checked ->
-                    alertPrefs.edit().putBoolean(key, checked).apply()
-                    categorySwitches.forEach { it.isEnabled = checked }
-                }
-            } else {
-                categorySwitches.add(toggle)
-                toggle.isEnabled = alertPrefs.getBoolean("enabled", false)
-            }
-            row.addView(toggle)
-            box.addView(row)
-            addGap(box, 5)
-        }
-
-        alertSwitch("Enable all notifications", "enabled")
-        View(this).also {
-            it.setBackgroundColor(border)
-            box.addView(it, LinearLayout.LayoutParams(-1, dp(1)))
-        }
-        addGap(box, 7)
-        alertSwitch("CE / PE setup confirmed", "setup")
-        alertSwitch("VWAP breakout", "vwap")
-        alertSwitch("EMA 9 / 21 crossover", "ema")
-        alertSwitch("Trend reversal", "reversal")
-        alertSwitch("1-minute retest confirmation", "retest")
-
-        val permissionButton = Button(this).apply {
-            text = if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) "ALLOW PHONE NOTIFICATIONS" else "NOTIFICATION PERMISSION READY"
-            setOnClickListener {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
-                } else {
-                    Toast.makeText(this@MainActivity, "Notification permission is ready.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        box.addView(permissionButton, LinearLayout.LayoutParams(-1, dp(46)))
-        addGap(box, 6)
-
-        val testButton = Button(this).apply {
-            text = "SEND TEST NOTIFICATION"
-            setOnClickListener {
-                val enabled = getSharedPreferences("mgrow_alerts", MODE_PRIVATE)
-                    .getBoolean("enabled", false)
-                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (!enabled) {
-                    Toast.makeText(this@MainActivity, "First enable notifications above.", Toast.LENGTH_SHORT).show()
-                } else if (!permissionGranted) {
-                    Toast.makeText(this@MainActivity, "Allow notification permission first.", Toast.LENGTH_SHORT).show()
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
-                    }
-                } else {
-                    showMarketNotification(
-                        "MGrow notification test",
-                        "Phone notifications are working. Market alerts will activate after live data and alert rules are connected.",
-                        9001
-                    )
-                }
-            }
-        }
-        box.addView(testButton, LinearLayout.LayoutParams(-1, dp(46)))
-        addGap(box, 6)
-        box.addView(text(
-            "Market alerts run only Monday–Friday, 9:15 AM–3:30 PM IST, with fresh validated live data. Each enabled alert type is sent once per detected event. No orders are placed.",
-            10f, amber
-        ))
-        return box
-    }
-
-    // Risk score is a weighted assessment of adverse conditions, not a win probability.
-    // Category inputs are normalized from 0 (low risk) to 100 (high risk) after live data integration.
-    private fun calculateTradeRisk(
-        indicatorRisk: Double,
-        trendRisk: Double,
-        priceActionRisk: Double,
-        sentimentRisk: Double
-    ): Int {
-        val score = indicatorRisk.coerceIn(0.0, 100.0) * 0.30 +
-            trendRisk.coerceIn(0.0, 100.0) * 0.25 +
-            priceActionRisk.coerceIn(0.0, 100.0) * 0.25 +
-            sentimentRisk.coerceIn(0.0, 100.0) * 0.20
-        return score.toInt().coerceIn(0, 100)
-    }
-
-    private var riskGaugeView: RiskGaugeView? = null
-    private var riskScoreView: TextView? = null
-    private var riskBandView: TextView? = null
-
-    // The existing RiskAssessmentEngine remains the single source of truth.
-    // Call this with fully validated component inputs when the live risk model is ready.
-    private fun updateRiskMeter(inputs: RiskInputs?) {
-        val assessment = inputs?.let { RiskAssessmentEngine.evaluate(it) }
-        riskGaugeView?.setAssessment(assessment)
-        riskScoreView?.text = assessment?.let { "${it.score}/100" } ?: "—/100"
-        riskBandView?.text = when (assessment?.band) {
-            RiskBand.LOW -> "LOW RISK"
-            RiskBand.MODERATE -> "MODERATE RISK"
-            RiskBand.HIGH -> "HIGH RISK"
-            null -> "DATA UNAVAILABLE"
-        }
-        riskBandView?.setTextColor(when (assessment?.band) {
-            RiskBand.LOW -> green
-            RiskBand.MODERATE -> amber
-            RiskBand.HIGH -> red
-            null -> muted
-        })
-    }
-
-    private inner class RiskGaugeView : View(this@MainActivity) {
-        private var assessment: RiskAssessment? = null
-        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(19).toFloat()
-            strokeCap = Paint.Cap.BUTT
-        }
-        private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = white
-            strokeWidth = dp(4).toFloat()
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val hubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cyan }
-
-        fun setAssessment(value: RiskAssessment?) {
-            assessment = value
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val cx = width / 2f
-            val cy = height * 0.84f
-            val radius = min(width * 0.39f, height * 0.72f)
-            val oval = android.graphics.RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-            val segments = listOf(
-                Color.rgb(0, 200, 120),
-                Color.rgb(255, 193, 7),
-                Color.rgb(255, 82, 82)
-            )
-            var angle = 180f
-            val sweep = 60f
-            segments.forEach { color ->
-                arcPaint.color = color
-                canvas.drawArc(oval, angle, sweep - 3f, false, arcPaint)
-                angle += sweep
-            }
-            val score = assessment?.score
-            if (score != null) {
-                val needleAngle = Math.toRadians((180.0 + score * 1.8))
-                val needleLength = radius * 0.78f
-                val nx = cx + kotlin.math.cos(needleAngle).toFloat() * needleLength
-                val ny = cy + kotlin.math.sin(needleAngle).toFloat() * needleLength
-                canvas.drawLine(cx, cy, nx, ny, needlePaint)
-                canvas.drawCircle(cx, cy, dp(8).toFloat(), hubPaint)
-            }
-        }
-    }
-
-    private fun buildRiskMeter(): View {
-        val box = card()
-        box.background = rounded(Color.argb(238, 23, 37, 60), Color.argb(225, 0, 213, 255), 22)
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        top.addView(text("OVERALL TRADE RISK", 12f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(helpButton(
-            "AI TRADE RISK METER",
-            "हा gauge आधीच्या Overall Trade Risk चाच score दाखवेल. RiskAssessmentEngine मधील एकच calculation वापरले जाईल. कमी score म्हणजे तुलनेने कमी जोखीम; हा नफ्याचा probability नाही. सर्व validated inputs मिळेपर्यंत score उपलब्ध दाखवला जाणार नाही.",
-            "This gauge displays the existing Overall Trade Risk score using the same RiskAssessmentEngine calculation. A lower score means comparatively lower assessed risk; it is not a probability of profit. No score is shown until all validated inputs are available."
-        ))
-        box.addView(top)
-        addGap(box, 8)
-
-        val gauge = RiskGaugeView()
-        riskGaugeView = gauge
-        box.addView(gauge, LinearLayout.LayoutParams(-1, dp(150)))
-
-        val scoreRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val score = text("—/100", 30f, cyan, true)
-        riskScoreView = score
-        scoreRow.addView(score, LinearLayout.LayoutParams(0, -2, 1f))
-        val band = pill("DATA UNAVAILABLE", muted)
-        riskBandView = band
-        scoreRow.addView(band)
-        box.addView(scoreRow)
-        addGap(box, 6)
-        box.addView(text("LOW 0–30  •  MODERATE 31–60  •  HIGH 61–100", 10f, muted, true))
-        addGap(box, 6)
-        box.addView(text(
-            "Risk components: Indicators 30% • Trend 25% • Price Action 25% • Sentiment 20%. Score updates only from the existing risk engine; missing or stale inputs show DATA UNAVAILABLE.",
-            10f, amber
-        ))
-        updateRiskMeter(null)
-        return box
-    }
-
-    private fun setTf(value: String) {
-        tf = value
-        tf5.setTextColor(if (tf == "5 MIN") cyan else muted)
-        tf1.setTextColor(if (tf == "1 MIN") cyan else muted)
-        tf5.background = rounded(if (tf == "5 MIN") Color.argb(210, 50, 42, 83) else surface2, if (tf == "5 MIN") cyan else border, 12)
-        tf1.background = rounded(if (tf == "1 MIN") Color.argb(210, 50, 42, 83) else surface2, if (tf == "1 MIN") cyan else border, 12)
-        val snapshot = latestSnapshot
-        if (snapshot != null) {
-            val candles = if (tf == "5 MIN") snapshot.fiveMinuteCandles else snapshot.oneMinuteCandles
-            chart.setCandles(candles)
-            chartModePill.text = "LIVE " + if (tf == "5 MIN") "5M" else "1M"
-            chartModeNoteView.text = "LIVE MARKET DATA  •  " + tf + " CANDLES"
-        } else {
-            chart.invalidate()
-        }
-    }
-
-    private inner class DemoChart : View(this@MainActivity) {
-        private var liveCandles: List<MarketCandle> = emptyList()
-        private val grid = Paint(3).apply { color = border; strokeWidth = dp(1).toFloat() }
-
-        fun setCandles(candles: List<MarketCandle>) {
-            liveCandles = candles.takeLast(60)
-            invalidate()
-        }
-        private val labelPaint = Paint(3).apply { color = muted; textSize = dp(9).toFloat() }
-        private val wick = Paint(3).apply { strokeWidth = dp(2).toFloat() }
-        private val body = Paint(3)
-        private val line = Paint(3).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
-
-        override fun onDraw(c: Canvas) {
-            super.onDraw(c)
-            c.drawColor(Color.argb(245, 20, 34, 57))
-            val l = dp(34).toFloat()
-            val r = width - dp(8).toFloat()
-            val t = dp(18).toFloat()
-            val b = height - dp(24).toFloat()
-            for (i in 0..4) {
-                val y = t + (b - t) * i / 4f
-                c.drawLine(l, y, r, y, grid)
-                c.drawText("—", dp(5).toFloat(), y - dp(3), labelPaint)
-            }
-            if (liveCandles.isNotEmpty()) {
-                val candles = liveCandles.takeLast(45)
-                val minPrice = candles.minOf { it.low }
-                val maxPrice = candles.maxOf { it.high }
-                val priceRange = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
-                fun liveY(price: Double): Float =
-                    b - (((price - minPrice) / priceRange).toFloat() * (b - t))
-                val step = (r - l) / candles.size
-                candles.forEachIndexed { i, candle ->
-                    val x = l + step * (i + 0.5f)
-                    val candleColor = if (candle.close >= candle.open) green else red
-                    wick.color = candleColor
-                    body.color = candleColor
-                    c.drawLine(x, liveY(candle.high), x, liveY(candle.low), wick)
-                    val half = max(dp(2).toFloat(), step * 0.27f)
-                    c.drawRect(
-                        x - half,
-                        min(liveY(candle.open), liveY(candle.close)),
-                        x + half,
-                        max(liveY(candle.open), liveY(candle.close)) + dp(1),
-                        body
-                    )
-                }
-                val closes = candles.map { it.close }
-                val ema9Values = TechnicalAnalysis.emaSeries(closes, 9)
-                val ema21Values = TechnicalAnalysis.emaSeries(closes, 21)
-                val ema9Path = Path()
-                val ema21Path = Path()
-                var started9 = false
-                var started21 = false
-                candles.forEachIndexed { i, _ ->
-                    val x = l + step * (i + 0.5f)
-                    ema9Values[i]?.let { value ->
-                        if (!started9) { ema9Path.moveTo(x, liveY(value)); started9 = true }
-                        else ema9Path.lineTo(x, liveY(value))
-                    }
-                    ema21Values[i]?.let { value ->
-                        if (!started21) { ema21Path.moveTo(x, liveY(value)); started21 = true }
-                        else ema21Path.lineTo(x, liveY(value))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf("DAY HIGH" to "—", "DAY LOW" to "—", "VOLUME" to "—").forEach { item ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.first, color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                Text(item.second, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
-                line.color = cyan
-                c.drawPath(ema9Path, line)
-                line.color = amber
-                c.drawPath(ema21Path, line)
-                val vwap = TechnicalAnalysis.sessionVwap(candles)
-                if (vwap != null) {
-                    line.color = white
-                    line.pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(5).toFloat(), dp(4).toFloat()), 0f)
-                    c.drawLine(l, liveY(vwap), r, liveY(vwap), line)
-                    line.pathEffect = null
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    MetricCard(t, "AI MARKET BIAS", "Awaiting feed", t.accent, Modifier.weight(1f))
+                    MetricCard(t, "RISK METER", "Not calculated", t.glow, Modifier.weight(1f))
+                    MetricCard(t, "SENTIMENT", "No data", t.positive, Modifier.weight(1f))
                 }
-                c.drawText("LIVE • EMA 9 / EMA 21" + if (vwap == null) " • VWAP N/A" else " • VWAP", l, dp(12).toFloat(), labelPaint)
-                return
+
+                GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(tr(language, "Price Action"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .6.sp)
+                            Text("$selectedMarketIndex  /  $timeframe  /  CENTRAL ENGINE", color = MutedText, fontSize = 8.sp)
+                        }
+                        Text("PREVIEW ONLY", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("1m", "5m").forEach { tf ->
+                            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text(tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    PreviewChart(t, Modifier.fillMaxWidth().height(175.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (activeAnalysis?.isValid == true) "Central Engine analysis active • chart feed integration pending" else "Chart activates after verified live feed integration", color = MutedText, fontSize = 8.sp)
+                        Text("—  —  —", color = t.accent, fontSize = 8.sp)
+                    }
+                }
+
+                GlassPanel(t, Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr(language, "Technical Indicators"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("AWAITING DATA", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    listOf(
+                        listOf("VWAP" to activeAnalysis?.vwap, "EMA 9" to activeAnalysis?.ema9, "EMA 21" to activeAnalysis?.ema21),
+                        listOf("RSI 14" to activeAnalysis?.rsi14, "MACD" to activeAnalysis?.macd, "SUPERTREND" to activeAnalysis?.supertrend)
+                    ).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowItems.forEach { item ->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(t.bg).border(1.dp, t.accent.copy(alpha = .22f), RoundedCornerShape(11.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(item.first, color = t.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(item.second?.let { "%.2f".format(it) } ?: "— —", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(if (activeAnalysis?.isValid == true) "CENTRAL ENGINE" else "NO VERIFIED FEED", color = MutedText, fontSize = 7.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("NEXORA AI ENGINE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Signal intelligence & market context", color = MutedText, fontSize = 9.sp)
+                    }
+                    Text("✧", color = t.accent, fontSize = 25.sp)
+                }
+                GlassPanel(t, Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr(language, "AI Signal Center"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("STANDBY", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("No signal generated", color = t.accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("The AI engine will evaluate trend, momentum, volatility and price action only after verified fresh market data is received.", color = MutedText, fontSize = 10.sp)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf("OPTIONS CHAIN" to "⌘", "ALERT CENTER" to "♧").forEach { item ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(t.panel).border(1.dp, t.accent.copy(alpha = .35f), RoundedCornerShape(15.dp)).clickable { selectedTab = if (item.first == "OPTIONS CHAIN") "Markets" else "AI Lab" }.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(item.second, color = t.accent, fontSize = 22.sp)
+                            Text(item.first, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Coming in next module", color = MutedText, fontSize = 8.sp)
+                        }
+                    }
+                }
+
+
+
+                } else if (selectedTab == "Markets") {
+                    Text("INDIAN INDICES", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("NSE & BSE market watch • Select an index", color = MutedText, fontSize = 10.sp)
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("INDEX WATCHLIST", color = t.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        marketIndices.chunked(2).forEach { rowIndices ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowIndices.forEach { indexName ->
+                                    val active = selectedMarketIndex == indexName
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) t.accent.copy(alpha = .18f) else t.bg)
+                                        .border(if (active) 1.5.dp else 1.dp, if (active) t.accent else t.accent.copy(alpha = .25f), RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            selectedMarketIndex = indexName
+                                            prefs.edit().putString("selected_market_index", indexName).apply()
+                                        }.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(indexName, color = if (active) t.accent else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (active) "SELECTED" else "SELECT", color = MutedText, fontSize = 7.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true) "ENGINE READY" else "NOT LIVE • NO VERIFIED FEED", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("— — —", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                        Text("Live price will appear only after a verified fresh market feed is connected.", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("PRICE ACTION", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "1D").forEach { tf ->
+                                Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        PreviewChart(t, Modifier.fillMaxWidth().height(190.dp))
+                        Text("$selectedMarketIndex chart preview only — live candles are not connected yet.", color = MutedText, fontSize = 8.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("TECHNICAL INDICATORS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        listOf(
+                            "VWAP" to activeAnalysis?.vwap,
+                            "EMA 9" to activeAnalysis?.ema9,
+                            "EMA 21" to activeAnalysis?.ema21,
+                            "RSI 14" to activeAnalysis?.rsi14,
+                            "MACD" to activeAnalysis?.macd,
+                            "SUPERTREND" to activeAnalysis?.supertrend
+                        ).chunked(3).forEach { values ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                values.forEach { item -> MetricCard(t, item.first, item.second?.let { "%.2f".format(it) } ?: "Waiting for feed", t.accent, Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("$selectedMarketIndex OPTIONS WORKSPACE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Index-specific option chain and Greeks — awaiting verified market data integration.", color = MutedText, fontSize = 10.sp)
+                    }
+                } else if (selectedTab == "AI Lab") {
+                    Text("NEXORA CENTRAL SMART AI", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Selected index: $selectedMarketIndex", color = t.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("One analysis engine • One shared market verdict • Read-only", color = MutedText, fontSize = 10.sp)
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("CENTRAL ENGINE STATUS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true) "ENGINE ACTIVE" else "WAITING FOR VERIFIED FEED", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(activeAnalysis?.status ?: "No probabilities or verdict are shown until fresh, verified OHLCV candles reach the engine.", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("NEXT CANDLE PROBABILITY", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MetricCard(t, "UP", activeAnalysis?.upProbability?.let { "$it %" } ?: "— %", t.positive, Modifier.weight(1f))
+                            MetricCard(t, "DOWN", activeAnalysis?.downProbability?.let { "$it %" } ?: "— %", Color(0xFFFF6B7A), Modifier.weight(1f))
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("SMART SCALPING MODE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("5-MIN • RULE-BASED", color = t.accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(activeAnalysis?.scalping?.direction?.name ?: "WAIT • LIVE FEED REQUIRED", color = if (activeAnalysis?.scalping?.direction != null && activeAnalysis.scalping.direction != MarketVerdict.WAIT) t.positive else Color(0xFFFFB85C), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(activeAnalysis?.scalping?.let { "Setup quality: ${it.setupQuality}%   |   Confirmations: ${it.confirmations} / ${it.totalChecks}" } ?: "Setup quality: —   |   Confirmations: — / 7", color = MutedText, fontSize = 9.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            MetricCard(t, "ENTRY", activeAnalysis?.scalping?.entry?.let { "%.2f".format(it) } ?: "—", t.accent, Modifier.weight(1f))
+                            MetricCard(t, "STOP LOSS", activeAnalysis?.scalping?.stopLoss?.let { "%.2f".format(it) } ?: "—", Color(0xFFFF6B7A), Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            MetricCard(t, "TARGET 1", activeAnalysis?.scalping?.target1?.let { "%.2f".format(it) } ?: "—", t.positive, Modifier.weight(1f))
+                            MetricCard(t, "TARGET 2", activeAnalysis?.scalping?.target2?.let { "%.2f".format(it) } ?: "—", t.positive, Modifier.weight(1f))
+                        }
+                        Text("Entry only after candle close + retest. Levels will remain hidden until verified fresh candles are connected. Analysis only — no order execution.", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("MARKET VERDICT", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(activeAnalysis?.verdict?.name ?: "WAIT • FEED NOT CONNECTED", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("BUY CE / BUY PE is considered only after the central calculation passes its confidence threshold. This is analysis only; no orders are placed.", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("SUPPORT & RESISTANCE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MetricCard(t, "SUPPORT", activeAnalysis?.support?.let { "%.2f".format(it) } ?: "—", t.positive, Modifier.weight(1f))
+                            MetricCard(t, "RESISTANCE", activeAnalysis?.resistance?.let { "%.2f".format(it) } ?: "—", Color(0xFFFF6B7A), Modifier.weight(1f))
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("BREAKOUT / BREAKDOWN / FAKE BREAKOUT", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MetricCard(t, "BREAKOUT", activeAnalysis?.breakoutProbability?.let { "$it %" } ?: "— %", t.positive, Modifier.weight(1f))
+                            MetricCard(t, "BREAKDOWN", activeAnalysis?.breakdownProbability?.let { "$it %" } ?: "— %", Color(0xFFFF6B7A), Modifier.weight(1f))
+                            MetricCard(t, "FAKE", activeAnalysis?.fakeBreakoutProbability?.let { "$it %" } ?: "— %", t.glow, Modifier.weight(1f))
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("SMART ANALYSIS INPUTS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("EMA 9/21 • VWAP • RSI • MACD • Supertrend • Volume • Candle structure • Support/resistance • Breakout confirmation", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("ALERT CENTER", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Market alerts will be generated only after the verified live feed and central engine are connected.", color = MutedText, fontSize = 9.sp)
+                    }
+                } else if (selectedTab == "Reports") {
+                    Text("REPORTS & TESTING LAB", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your records stay local until report storage is connected.", color = MutedText, fontSize = 10.sp)
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("CENTRAL ENGINE SNAPSHOT", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("$selectedMarketIndex • $timeframe", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (activeAnalysis?.isValid == true) "Verdict: ${activeAnalysis.verdict.name} • UP ${activeAnalysis.upProbability}% / DOWN ${activeAnalysis.downProbability}%" else "No verified central analysis available", color = MutedText, fontSize = 9.sp)
+                        Text("Scalping: ${activeAnalysis?.scalping?.direction?.name ?: "WAIT"} • Setup ${activeAnalysis?.scalping?.setupQuality ?: 0}%", color = MutedText, fontSize = 9.sp)
+                    }
+                    listOf("MANUAL TRADE JOURNAL" to "No manual records yet", "AI SIGNAL HISTORY" to "No AI signals generated", "PAPER TRADING" to "Paper-trade module pending", "EXCEL TESTING LAB" to "Import and test NIFTY data in a separate workspace").forEach { item ->
+                        GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                            Text(item.first, color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(item.second, color = MutedText, fontSize = 10.sp)
+                        }
+                    }
+                }
+                if (selectedTab == "Settings") {
+                    GlassPanel(t, Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr(language, "Settings"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("✓  ${tr(language, "Saved automatically")}", color = t.positive, fontSize = 8.sp)
+                        }
+                        Text("LIVE MARKET DATA", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (centralSnapshot.feedVerified) "Verified fresh market ticks received." else "No fresh verified tick: market remains NOT LIVE.", color = MutedText, fontSize = 8.sp)
+                        Text("MGrow secure Upstox Worker • Read-only", color = MutedText, fontSize = 9.sp)
+                        Text("Feed status: $feedStatus", color = if (centralSnapshot.feedVerified) t.positive else MutedText, fontSize = 9.sp)
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Text("SECURITY & NOTIFICATIONS", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Fingerprint / Biometric Lock", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(if (biometricAvailable) "App-local lock • broker access is not linked" else "Set up fingerprint or device screen lock first", color = MutedText, fontSize = 8.sp)
+                            }
+                            Switch(checked = fingerprintEnabled, onCheckedChange = { enable ->
+                                if (!enable) {
+                                    fingerprintEnabled = false
+                                    prefs.edit().putBoolean("fingerprint_enabled", false).apply()
+                                } else if (biometricAvailable) {
+                                    val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                                        .setTitle("Enable NEXORA app lock")
+                                        .setSubtitle("Verify your fingerprint or device screen lock")
+                                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                                        .build()
+                                    biometricPrompt.authenticate(promptInfo)
+                                } else {
+                                    Toast.makeText(context, "Biometric authentication is not available. Set up a screen lock first.", Toast.LENGTH_LONG).show()
+                                }
+                            })
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Notifications", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(if (notificationsEnabled) "System notification permission enabled" else "Enable permission for future market alerts", color = MutedText, fontSize = 8.sp)
+                            }
+                            Switch(checked = notificationsEnabled, onCheckedChange = { enable ->
+                                if (!enable) {
+                                    notificationsEnabled = false
+                                    prefs.edit().putBoolean("notifications_enabled", false).apply()
+                                } else if (Build.VERSION.SDK_INT >= 33) {
+                                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    notificationsEnabled = true
+                                    prefs.edit().putBoolean("notifications_enabled", true).apply()
+                                }
+                            })
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Text(tr(language, "Appearance"), color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr(language, "Themes & Colours"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(tr(language, "Choose a colour theme"), color = MutedText, fontSize = 9.sp)
+                        themes.chunked(4).forEach { themeRow ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                themeRow.forEach { item ->
+                                    val index = themes.indexOf(item)
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(if (uiStyle == 1) 18.dp else 10.dp)).background(item.panel).border(if (themeIndex == index) 2.dp else 1.dp, if (themeIndex == index) item.accent else item.accent.copy(alpha = .3f), RoundedCornerShape(if (uiStyle == 1) 18.dp else 10.dp)).clickable {
+                                        themeIndex = index
+                                        prefs.edit().putInt("theme", index).apply()
+                                    }.padding(vertical = 8.dp, horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(21.dp).clip(CircleShape).background(item.accent))
+                                        Text(item.name, color = Color.White, fontSize = 7.sp, textAlign = TextAlign.Center, maxLines = 2)
+                                        if (themeIndex == index) Text("✓", color = item.positive, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                repeat(4 - themeRow.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Text(tr(language, "Font Style"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr(language, "Choose from 25 font styles"), color = MutedText, fontSize = 9.sp)
+                        fontChoices.chunked(2).forEach { rowFonts ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowFonts.forEach { item ->
+                                    val index = fontChoices.indexOf(item)
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (fontIndex == index) t.accent.copy(alpha = .17f) else t.bg).border(1.dp, if (fontIndex == index) t.accent else t.accent.copy(alpha = .18f), RoundedCornerShape(9.dp)).clickable {
+                                        fontIndex = index
+                                        prefs.edit().putInt("font", index).apply()
+                                    }.padding(9.dp)) {
+                                        Text(item.name, color = if (fontIndex == index) t.accent else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = appFont(index))
+                                        Text("NEXORA AI 123", color = MutedText, fontSize = 8.sp, fontFamily = appFont(index))
+                                    }
+                                }
+                                if (rowFonts.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr(language, "Font Size"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("${(fontScale * 100).toInt()}%", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Slider(value = fontScale, onValueChange = {
+                            fontScale = it
+                            prefs.edit().putFloat("font_scale", it).apply()
+                        }, valueRange = .8f..1.4f)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${tr(language, "Small")} 80%", color = MutedText, fontSize = 8.sp)
+                            Text("${tr(language, "Large")} 140%", color = MutedText, fontSize = 8.sp)
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Text(tr(language, "Language"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        languageNames.chunked(3).forEach { rowLanguages ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowLanguages.forEach { name ->
+                                    val index = languageNames.indexOf(name)
+                                    Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (language == index) t.accent.copy(alpha = .18f) else t.bg).border(1.dp, if (language == index) t.accent else t.accent.copy(alpha = .2f), RoundedCornerShape(9.dp)).clickable {
+                                        language = index
+                                        prefs.edit().putInt("language", index).apply()
+                                    }.padding(11.dp), contentAlignment = Alignment.Center) {
+                                        Text(name, color = if (language == index) t.accent else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                repeat(3 - rowLanguages.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
+                        Text(tr(language, "App UI Design"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(tr(language, "Select dashboard layout"), color = MutedText, fontSize = 9.sp)
+                        uiStyles.forEachIndexed { index, name ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (uiStyle == index) t.accent.copy(alpha = .15f) else t.bg).border(1.dp, if (uiStyle == index) t.accent else t.accent.copy(alpha = .18f), RoundedCornerShape(10.dp)).clickable {
+                                uiStyle = index
+                                prefs.edit().putInt("ui_style", index).apply()
+                            }.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(when(index) { 0 -> "▦"; 1 -> "◇"; 2 -> "▤"; else -> "□" }, color = t.accent, fontSize = 18.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(when(index) { 0 -> "Structured premium terminal"; 1 -> "Rounded glass panels"; 2 -> "Tighter spacing, compact cards"; else -> "Minimal, panel-toned canvas" }, color = MutedText, fontSize = 8.sp)
+                                }
+                                if (uiStyle == index) Text("SELECTED", color = t.positive, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                Text("READ-ONLY MARKET INTELLIGENCE  •  ORDER EXECUTION DISABLED", Modifier.fillMaxWidth().padding(vertical = 5.dp), color = t.positive, fontSize = 8.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
             }
 
-            val values = if (tf == "5 MIN")
-                listOf(25190, 25202, 25196, 25210, 25204, 25218, 25208, 25222, 25215, 25228, 25216, 25205, 25214, 25202, 25218, 25224, 25212, 25230, 25220, 25235, 25225, 25218, 25229, 25200)
-            else
-                listOf(25205, 25210, 25202, 25214, 25208, 25218, 25212, 25222, 25216, 25226, 25218, 25210, 25216, 25208, 25220, 25225, 25214, 25228, 25222, 25232, 25224, 25218, 25226, 25200)
-            val step = (r - l) / values.size
-            fun y(v: Float) = b - ((v - 25180f) / 65f) * (b - t)
-            val e9 = Path()
-            val e21 = Path()
-            values.forEachIndexed { i, close ->
-                val open = if (i == 0) close - 4 else values[i - 1]
-                val high = max(open, close) + 3 + i % 4
-                val low = min(open, close) - 2 - i % 3
-                val x = l + step * (i + .5f)
-                val color = if (close >= open) green else red
-                wick.color = color
-                body.color = color
-                c.drawLine(x, y(high.toFloat()), x, y(low.toFloat()), wick)
-                val half = max(dp(2).toFloat(), step * .27f)
-                c.drawRect(x - half, min(y(open.toFloat()), y(close.toFloat())), x + half,
-                    max(y(open.toFloat()), y(close.toFloat())) + dp(1), body)
-                val v9 = close - 3f + i % 3
-                val v21 = close - 7f + i % 2
-                if (i == 0) { e9.moveTo(x, y(v9)); e21.moveTo(x, y(v21)) }
-                else { e9.lineTo(x, y(v9)); e21.lineTo(x, y(v21)) }
+            Row(Modifier.fillMaxWidth().background(t.panel).border(1.dp, t.accent.copy(alpha = .22f)).padding(horizontal = 5.dp, vertical = 9.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { tab ->
+                    val active = selectedTab == tab
+                    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                        selectedTab = tab
+                        showSettings = tab == "Settings"
+                    }.background(if (active) t.accent.copy(alpha = .16f) else Color.Transparent).padding(horizontal = 10.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(when (tab) { "Home" -> "⌂"; "Markets" -> "▥"; "AI Lab" -> "✧"; "Reports" -> "▣"; else -> "◉" }, color = if (active) t.accent else MutedText, fontSize = 18.sp)
+                        Text(tr(language, tab), color = if (active) t.accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-            line.color = cyan
-            c.drawPath(e9, line)
-            line.color = amber
-            c.drawPath(e21, line)
-            c.drawText("EMA 9", l, height - dp(7).toFloat(), labelPaint)
-            c.drawText("EMA 21", l + dp(52), height - dp(7).toFloat(), labelPaint)
-            c.drawText("PREVIEW", r - dp(55), dp(12).toFloat(), labelPaint)
         }
+    }
+    }
+    }
+}
+private val MutedText = Color(0xFF9AA9BC)
+
+@Composable
+private fun GlassPanel(theme: NexoraTheme, modifier: Modifier = Modifier, style: Int = 0, content: @Composable () -> Unit) {
+    val radius = when (style) { 1 -> 24.dp; 2 -> 10.dp; 3 -> 6.dp; else -> 17.dp }
+    val inset = when (style) { 1 -> 16.dp; 2 -> 9.dp; 3 -> 11.dp; else -> 13.dp }
+    val panelAlpha = when (style) { 1 -> .72f; 2 -> .98f; 3 -> .45f; else -> .94f }
+    val borderAlpha = when (style) { 1 -> .82f; 2 -> .32f; 3 -> .16f; else -> .58f }
+    Column(
+        modifier.clip(RoundedCornerShape(radius)).background(theme.panel.copy(alpha = panelAlpha)).border(1.dp, theme.accent.copy(alpha = borderAlpha), RoundedCornerShape(radius)).padding(inset),
+        verticalArrangement = Arrangement.spacedBy(if (style == 2) 7.dp else 10.dp)
+    ) { content() }
+}
+
+@Composable
+private fun MetricCard(theme: NexoraTheme, title: String, value: String, tint: Color, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(theme.panel).border(1.dp, tint.copy(alpha = .65f), RoundedCornerShape(14.dp)).padding(10.dp)) {
+        Text(title, color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(value, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PreviewChart(theme: NexoraTheme, modifier: Modifier = Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(10.dp)).background(theme.bg).border(1.dp, theme.accent.copy(alpha = .3f), RoundedCornerShape(10.dp))) {
+        val stepX = size.width / 6f
+        val stepY = size.height / 4f
+        for (i in 1..5) drawLine(theme.panel.copy(alpha = .9f), Offset(stepX * i, 0f), Offset(stepX * i, size.height), 1f)
+        for (i in 1..3) drawLine(theme.panel.copy(alpha = .9f), Offset(0f, stepY * i), Offset(size.width, stepY * i), 1f)
+        val points = listOf(.72f, .64f, .69f, .50f, .57f, .36f, .43f, .24f, .31f, .19f, .27f, .13f)
+        val path = Path()
+        points.forEachIndexed { index, y ->
+            val p = Offset(size.width * index / (points.size - 1), size.height * y)
+            if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+        }
+        drawPath(path, theme.accent.copy(alpha = .8f), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        drawCircle(theme.positive, radius = 4.dp.toPx(), center = Offset(size.width * .99f, size.height * points.last()))
     }
 }
