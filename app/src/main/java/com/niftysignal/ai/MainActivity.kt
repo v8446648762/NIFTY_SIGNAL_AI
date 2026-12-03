@@ -312,7 +312,7 @@ private fun NexoraDashboard() {
                 if (selectedTab == "Home") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(t.accent.copy(alpha = .16f)).border(1.dp, t.accent.copy(alpha = .7f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        Image(painter = painterResource(id = R.drawable.nexora_full_logo), contentDescription = "NEXORA AI logo", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                        Image(painter = painterResource(id = R.drawable.ic_mgrow), contentDescription = "NEXORA AI logo", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                     }
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
