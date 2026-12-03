@@ -272,6 +272,8 @@ private fun NexoraDashboard() {
         CentralMarketHub.select(selectedMarketIndex, timeframe)
     }
     val activeAnalysis = centralSnapshot.analyses["$selectedMarketIndex|$timeframe"]
+    // Never surface a heuristic/cached verdict unless the feed itself is verified fresh.
+    val analysisReady = activeAnalysis?.isValid == true && centralSnapshot.feedVerified
     val activeCandles = centralSnapshot.candlesByKey["$selectedMarketIndex|$timeframe"].orEmpty()
     LaunchedEffect(centralSnapshot.lastEventAtMs, centralSnapshot.feedVerified) {
         val lastTickAt = centralSnapshot.lastEventAtMs
@@ -361,16 +363,16 @@ private fun NexoraDashboard() {
                             Spacer(Modifier.width(7.dp))
                             Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(if (activeAnalysis?.isValid == true) "●  ANALYSIS READY" else "●  MARKET DATA UNAVAILABLE", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (analysisReady) "●  ANALYSIS READY" else "●  MARKET DATA UNAVAILABLE", color = if (analysisReady) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(activeAnalysis?.let { "UP ${it.upProbability}% / DOWN ${it.downProbability}%" } ?: "— — —", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = .2.sp)
-                            Text(activeAnalysis?.status ?: "Waiting for verified live feed", color = MutedText, fontSize = 9.sp)
+                            Text(if (analysisReady) "UP ${activeAnalysis!!.upProbability}% / DOWN ${activeAnalysis.downProbability}%" else "UP — / DOWN —", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = .2.sp)
+                            Text(if (analysisReady) activeAnalysis!!.status else "WAIT • VERIFIED LIVE FEED REQUIRED", color = MutedText, fontSize = 9.sp)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("LIVE STATUS", color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            Text(if (activeAnalysis?.isValid == true) activeAnalysis.verdict.name else "NOT LIVE", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (analysisReady) activeAnalysis!!.verdict.name else "NOT LIVE", color = if (analysisReady) t.positive else Color(0xFFFFB85C), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
