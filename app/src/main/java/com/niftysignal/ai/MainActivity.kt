@@ -262,6 +262,7 @@ private fun NexoraDashboard() {
         CentralMarketHub.select(selectedMarketIndex, timeframe)
     }
     val activeAnalysis = centralSnapshot.analyses["$selectedMarketIndex|$timeframe"]
+    val activeCandles = centralSnapshot.candlesByKey["$selectedMarketIndex|$timeframe"].orEmpty()
     LaunchedEffect(centralSnapshot.lastEventAtMs, centralSnapshot.feedVerified) {
         val lastTickAt = centralSnapshot.lastEventAtMs
         if (centralSnapshot.feedVerified && lastTickAt != null) {
@@ -385,7 +386,7 @@ private fun NexoraDashboard() {
                             Text(tr(language, "Price Action"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .6.sp)
                             Text("$selectedMarketIndex  /  $timeframe  /  CENTRAL ENGINE", color = MutedText, fontSize = 8.sp)
                         }
-                        Text("PREVIEW ONLY", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (centralSnapshot.feedVerified) "LIVE CANDLES" else "STALE / NOT LIVE", color = if (centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("1m", "5m").forEach { tf ->
@@ -394,10 +395,12 @@ private fun NexoraDashboard() {
                             }
                         }
                     }
-                    PreviewChart(t, Modifier.fillMaxWidth().height(175.dp))
+                    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified, Modifier.width(720.dp).height(175.dp))
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (activeAnalysis?.isValid == true) "Central Engine analysis active • chart feed integration pending" else "Chart activates after verified live feed integration", color = MutedText, fontSize = 8.sp)
-                        Text("—  —  —", color = t.accent, fontSize = 8.sp)
+                        Text(if (centralSnapshot.feedVerified) "Upstox verified • $timeframe candles" else if (activeCandles.isNotEmpty()) "STALE • Last received candles (not live)" else "Waiting for verified Upstox candles", color = MutedText, fontSize = 8.sp)
+                        Text(activeCandles.lastOrNull()?.let { "%.2f".format(it.close) } ?: "—", color = t.accent, fontSize = 8.sp)
                     }
                 }
 
@@ -476,22 +479,24 @@ private fun NexoraDashboard() {
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(if (activeAnalysis?.isValid == true) "ENGINE READY" else "NOT LIVE • NO VERIFIED FEED", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (centralSnapshot.feedVerified) "LIVE" else "STALE / NOT LIVE", color = if (centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text("— — —", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                        Text("Live price will appear only after a verified fresh market feed is connected.", color = MutedText, fontSize = 9.sp)
+                        Text(activeCandles.lastOrNull()?.let { "%.2f".format(it.close) } ?: "— — —", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                        Text(if (centralSnapshot.feedVerified) "Latest verified $timeframe candle close" else "Last candle close • not confirmed live", color = MutedText, fontSize = 9.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("PRICE ACTION", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "1D").forEach { tf ->
+                            listOf("1m", "5m").forEach { tf ->
                                 Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                     Text(tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
-                        PreviewChart(t, Modifier.fillMaxWidth().height(190.dp))
-                        Text("$selectedMarketIndex chart preview only — live candles are not connected yet.", color = MutedText, fontSize = 8.sp)
+                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified, Modifier.width(720.dp).height(210.dp))
+                        }
+                        Text(if (centralSnapshot.feedVerified) "Verified Upstox $timeframe candles • read-only" else if (activeCandles.isNotEmpty()) "STALE DATA • chart is not marked LIVE" else "No verified candles received yet", color = MutedText, fontSize = 8.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("TECHNICAL INDICATORS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -768,6 +773,45 @@ private fun MetricCard(theme: NexoraTheme, title: String, value: String, tint: C
         Text(title, color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(value, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun LiveCandlestickChart(theme: NexoraTheme, candles: List<NexoraMarketCandle>, isLive: Boolean, modifier: Modifier = Modifier) {
+    if (candles.isEmpty()) {
+        Box(modifier.clip(RoundedCornerShape(10.dp)).background(theme.bg).border(1.dp, theme.accent.copy(alpha = .3f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Text("WAITING FOR VERIFIED LIVE CANDLES", color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
+    val visible = candles.takeLast(80)
+    Canvas(modifier.clip(RoundedCornerShape(10.dp)).background(theme.bg).border(1.dp, theme.accent.copy(alpha = .3f), RoundedCornerShape(10.dp))) {
+        val topPad = 10.dp.toPx()
+        val bottomPad = 10.dp.toPx()
+        val low = visible.minOf { it.low }
+        val high = visible.maxOf { it.high }
+        val span = (high - low).coerceAtLeast(0.01)
+        val plotHeight = size.height - topPad - bottomPad
+        val slot = size.width / visible.size.coerceAtLeast(1)
+        val bodyWidth = (slot * .58f).coerceIn(2.dp.toPx(), 11.dp.toPx())
+        fun y(price: Double): Float = topPad + ((high - price) / span).toFloat() * plotHeight
+        for (i in 1..4) {
+            val gy = topPad + plotHeight * i / 5f
+            drawLine(theme.panel.copy(alpha = .95f), Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx())
+        }
+        visible.forEachIndexed { index, candle ->
+            val x = slot * (index + .5f)
+            val rising = candle.close >= candle.open
+            val candleColor = if (rising) theme.positive else Color(0xFFFF5D6C)
+            drawLine(candleColor, Offset(x, y(candle.high)), Offset(x, y(candle.low)), 1.2.dp.toPx(), cap = StrokeCap.Round)
+            val top = minOf(y(candle.open), y(candle.close))
+            val bottom = maxOf(y(candle.open), y(candle.close))
+            val bodyHeight = (bottom - top).coerceAtLeast(1.5.dp.toPx())
+            drawRect(candleColor, Offset(x - bodyWidth / 2f, top), androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight))
+        }
+        val last = visible.last()
+        val lastY = y(last.close)
+        drawLine(theme.accent.copy(alpha = .9f), Offset(0f, lastY), Offset(size.width, lastY), 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
     }
 }
 
