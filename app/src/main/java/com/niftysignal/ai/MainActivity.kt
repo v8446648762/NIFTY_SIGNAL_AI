@@ -157,6 +157,7 @@ class MainActivity : FragmentActivity() {
     val feedStatusState = mutableStateOf("CONNECTING")
     private var marketFeedBound = false
     private var marketFeedService: MarketDataForegroundService? = null
+    private var webSocketFeed: UpstoxWebSocketMarketDataFeed? = null
     private val marketFeedListener = object : MarketDataFeed.Listener {
         override fun onStatusChanged(status: FeedConnectionState, message: String?) {
             runOnUiThread {
@@ -198,8 +199,17 @@ class MainActivity : FragmentActivity() {
         val intent = Intent(this, MarketDataForegroundService::class.java)
         ContextCompat.startForegroundService(this, intent)
         marketFeedBound = bindService(intent, marketFeedConnection, Context.BIND_AUTO_CREATE)
+        webSocketFeed?.close()
+        webSocketFeed = UpstoxWebSocketMarketDataFeed(
+            onStatus = { status -> runOnUiThread { CentralMarketHub.updateWebSocketStatus(status) } },
+            onVerifiedTick = { price, exchangeTime, receivedAt ->
+                runOnUiThread { CentralMarketHub.publishRealtimeTick(price, exchangeTime, receivedAt) }
+            }
+        ).also { it.connect() }
     }
     override fun onStop() {
+        webSocketFeed?.close()
+        webSocketFeed = null
         marketFeedService?.disconnect()
         marketFeedService = null
         if (marketFeedBound) {
