@@ -51,6 +51,31 @@ class CentralMarketEngineIntegrationTest {
         assertEquals(TradeBias.WAIT, result.advancedAi?.bias)
     }
 
+    @Test fun verifiedOptionChainFlowsIntoAdvancedAiThroughCentralEngine() {
+        val now = 1_800_000_000_000L
+        val optionAnalysis = OptionChainAnalysis(
+            strikes = emptyList(),
+            totalCallOi = 100.0,
+            totalPutOi = 120.0,
+            pcr = 1.20,
+            maxCallOiStrike = null,
+            maxPutOiStrike = null,
+            maxCallAdditionStrike = null,
+            maxPutAdditionStrike = null,
+            totalRows = 0,
+            warnings = emptyList()
+        )
+        val result = CentralMarketEngine.analyseAll(
+            candles5m = fiveMinuteCandles(now),
+            candles1m = oneMinuteCandles(now),
+            nowMs = now,
+            feedVerified = true,
+            optionChain = OptionChainSnapshot(optionAnalysis, now - 10_000L, 22_090.0)
+        )
+        assertNotNull(result.advancedAi)
+        assertEquals(TradeBias.BUY_CE, result.advancedAi?.bias)
+    }
+
     @Test fun unverifiedOrStaleFeedProducesNoCentralFeatureOutputs() {
         val now = 1_800_000_000_000L
         val candles5m = fiveMinuteCandles(now)
