@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 data class IndianIndexQuote(
     val name: String,
+    val instrumentKey: String,
     val ltp: Double?,
     val netChange: Double?,
     val exchangeTimeMs: Long?,
@@ -23,10 +24,12 @@ data class NiftyOptionRow(
     val callOi: Long?,
     val callVolume: Long?,
     val callIv: Double?,
+    val callInstrumentKey: String?,
     val putLtp: Double?,
     val putOi: Long?,
     val putVolume: Long?,
     val putIv: Double?,
+    val putInstrumentKey: String?,
     val lastTradeAtMs: Long?
 )
 
@@ -90,7 +93,7 @@ class UpstoxReadOnlyMarketApi(
                     val exchangeTime = item.optLong("last_trade_time", 0L).takeIf { it > 0L }
                     val fresh = item.optBoolean("verified", false) && ltp != null &&
                         exchangeTime != null && now - exchangeTime in -5_000L..MAX_FRESH_MS
-                    add(IndianIndexQuote(item.optString("name"), ltp,
+                    add(IndianIndexQuote(item.optString("name"), item.optString("instrument_key"), ltp,
                         item.optDouble("net_change").takeIf { it.isFinite() },
                         exchangeTime, fresh))
                 }
@@ -124,10 +127,12 @@ class UpstoxReadOnlyMarketApi(
                         callOi = callMarket?.optLong("oi")?.takeIf { it >= 0L },
                         callVolume = callMarket?.optLong("volume")?.takeIf { it >= 0L },
                         callIv = callGreeks?.optDouble("iv")?.takeIf { it.isFinite() },
+                        callInstrumentKey = call?.optString("instrument_key")?.takeIf { it.isNotBlank() },
                         putLtp = putMarket?.optDouble("ltp")?.takeIf { it.isFinite() && it >= 0.0 },
                         putOi = putMarket?.optLong("oi")?.takeIf { it >= 0L },
                         putVolume = putMarket?.optLong("volume")?.takeIf { it >= 0L },
                         putIv = putGreeks?.optDouble("iv")?.takeIf { it.isFinite() },
+                        putInstrumentKey = put?.optString("instrument_key")?.takeIf { it.isNotBlank() },
                         lastTradeAtMs = listOfNotNull(callTradeAt, putTradeAt).maxOrNull()
                     ))
                 }
