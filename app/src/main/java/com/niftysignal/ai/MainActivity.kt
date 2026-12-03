@@ -340,9 +340,9 @@ private fun NexoraDashboard() {
     var featureSearch by rememberSaveable { mutableStateOf("") }
     val featureDestinations = listOf(
         "Live Chart" to "Home", "Candlestick Chart" to "Home", "Timeframes" to "Home",
-        "Technical Indicators" to "Home", "VWAP" to "Home", "EMA 9" to "Home",
-        "EMA 21" to "Home", "RSI" to "Home", "AI Risk Meter" to "Home",
-        "Market Sentiment" to "Home", "Indian Indices" to "Markets", "Options Chain" to "Markets", "Manual Trade Journal" to "Reports",
+        "Technical Indicators" to "Indicators", "VWAP" to "Indicators", "EMA 9" to "Indicators",
+        "EMA 21" to "Indicators", "RSI" to "Indicators", "AI Risk Meter" to "AI Lab",
+        "Market Sentiment" to "AI Lab", "Live Chart" to "Price Action", "Candlestick Chart" to "Price Action", "Timeframes" to "Price Action", "Indian Indices" to "Markets", "Options Chain" to "Markets", "Manual Trade Journal" to "Reports",
         "AI Signal History" to "Reports", "Excel Testing Lab" to "Reports",
         "Notifications" to "Settings", "Themes" to "Settings", "Language" to "Settings"
     )
@@ -351,7 +351,7 @@ private fun NexoraDashboard() {
     val indianIndices = listOf("NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT", "NIFTY NEXT 50", "SENSEX", "BANKEX", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA")
     val t = themes[themeIndex]
     val compact = uiStyle == 2
-    val tabs = listOf("Home", "Markets", "AI Lab", "Reports", "Settings")
+    val tabs = listOf("Home", "Price Action", "Indicators", "Markets", "AI Lab", "Reports", "Settings")
     val density = LocalDensity.current
     val selectedFont = appFont(fontIndex)
     val baseTypography = MaterialTheme.typography
@@ -555,6 +555,67 @@ private fun NexoraDashboard() {
 
 
 
+                } else if (selectedTab == "Price Action") {
+                    Text("PRICE ACTION WORKSPACE", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("$selectedMarketIndex • Candlesticks • Multi-timeframe view", color = MutedText, fontSize = 10.sp)
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("LIVE PRICE CHART", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (verifiedRealtimeLive && selectedMarketIndex == "NIFTY 50") "LIVE" else "NOT LIVE", color = if (verifiedRealtimeLive && selectedMarketIndex == "NIFTY 50") t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "2h", "4h", "1D").forEach { tf ->
+                                Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 11.dp, vertical = 8.dp)) {
+                                    Text(if (tf == "1D") "Daily" else tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            LiveCandlestickChart(t, activeCandles, verifiedRealtimeLive && selectedMarketIndex == "NIFTY 50", Modifier.width(720.dp).height(220.dp))
+                        }
+                        Text(if (verifiedRealtimeLive && selectedMarketIndex == "NIFTY 50") "Verified Upstox $timeframe candles" else if (activeCandles.isNotEmpty()) "STALE DATA • NOT LIVE" else "Waiting for verified candles", color = MutedText, fontSize = 8.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("PRICE STRUCTURE", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Candlestick • Breakout • Breakdown • Retest • Support / Resistance", color = Color.White, fontSize = 10.sp)
+                        Text("Pattern analysis is displayed only when the central engine has valid market data.", color = MutedText, fontSize = 9.sp)
+                    }
+                } else if (selectedTab == "Indicators") {
+                    Text("TECHNICAL INDICATORS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("$selectedMarketIndex • $timeframe • Central analysis engine", color = MutedText, fontSize = 10.sp)
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("INDICATOR STATUS", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "VERIFIED" else "WAITING FOR LIVE DATA", color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Values are shown from the existing central analysis snapshot. No separate or synthetic calculations are used here.", color = MutedText, fontSize = 9.sp)
+                    }
+                    listOf(
+                        "VWAP" to activeAnalysis?.vwap,
+                        "EMA 9" to activeAnalysis?.ema9,
+                        "EMA 21" to activeAnalysis?.ema21,
+                        "RSI 14" to activeAnalysis?.rsi14,
+                        "MACD" to activeAnalysis?.macd,
+                        "SUPERTREND" to activeAnalysis?.supertrend
+                    ).chunked(2).forEach { rowItems ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowItems.forEach { item ->
+                                GlassPanel(t, Modifier.weight(1f), uiStyle) {
+                                    Text(item.first, color = t.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(item.second?.let { "%.2f".format(it) } ?: "— —", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "VERIFIED LIVE ANALYSIS" else "NO VERIFIED LIVE VALUE", color = MutedText, fontSize = 7.sp)
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("INDICATOR INTERPRETATION", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("VWAP • Intraday volume-weighted reference", color = Color.White, fontSize = 9.sp)
+                        Text("EMA 9 / EMA 21 • Short-term trend relationship", color = Color.White, fontSize = 9.sp)
+                        Text("RSI 14 • Momentum strength", color = Color.White, fontSize = 9.sp)
+                        Text("MACD / Supertrend • Trend and momentum confirmation", color = Color.White, fontSize = 9.sp)
+                    }
                 } else if (selectedTab == "Markets") {
                     Text("INDIAN INDICES", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text("NSE & BSE market watch • Select an index", color = MutedText, fontSize = 10.sp)
@@ -920,15 +981,15 @@ private fun NexoraDashboard() {
                 Text("READ-ONLY MARKET INTELLIGENCE  •  ORDER EXECUTION DISABLED", Modifier.fillMaxWidth().padding(vertical = 5.dp), color = t.positive, fontSize = 8.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
             }
 
-            Row(Modifier.fillMaxWidth().background(t.panel).border(1.dp, t.accent.copy(alpha = .22f)).padding(horizontal = 5.dp, vertical = 9.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(t.panel).border(1.dp, t.accent.copy(alpha = .22f)).horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 9.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEach { tab ->
                     val active = selectedTab == tab
                     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable {
                         selectedTab = tab
                         showSettings = tab == "Settings"
-                    }.background(if (active) t.accent.copy(alpha = .16f) else Color.Transparent).padding(horizontal = 10.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(when (tab) { "Home" -> "⌂"; "Markets" -> "▥"; "AI Lab" -> "✧"; "Reports" -> "▣"; else -> "◉" }, color = if (active) t.accent else MutedText, fontSize = 18.sp)
-                        Text(tr(language, tab), color = if (active) t.accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }.background(if (active) t.accent.copy(alpha = .16f) else Color.Transparent).padding(horizontal = 9.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(when (tab) { "Home" -> "⌂"; "Price Action" -> "⌁"; "Indicators" -> "◫"; "Markets" -> "▥"; "AI Lab" -> "✧"; "Reports" -> "▣"; else -> "◉" }, color = if (active) t.accent else MutedText, fontSize = 17.sp)
+                        Text(tr(language, tab), color = if (active) t.accent else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
