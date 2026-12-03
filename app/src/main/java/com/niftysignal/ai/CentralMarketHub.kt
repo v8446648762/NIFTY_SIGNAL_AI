@@ -93,6 +93,21 @@ object CentralMarketHub {
     }
 
 
+    /** Keeps last received candles visible for reference without validating them as live data. */
+    @Synchronized
+    fun publishCachedCandles(instrument: String, timeframe: String, candles: List<NexoraMarketCandle>) {
+        if (instrument !in supportedInstruments || timeframe !in timeframeMillis || candles.isEmpty()) return
+        val key = "$instrument|$timeframe"
+        val old = mutableState.value
+        val cached = candles.sortedBy { it.timestampMs }.takeLast(120)
+        mutableState.value = old.copy(
+            feedVerified = if (old.selectedInstrument == instrument) false else old.feedVerified,
+            candlesByKey = old.candlesByKey + (key to cached),
+            analyses = old.analyses + (key to MarketAnalysis(false, "STALE • LAST AVAILABLE CANDLES")),
+            engineResults = old.engineResults + (instrument to CentralEngineBundle(null, null, null, null, null, null))
+        )
+    }
+
     fun updateWebSocketStatus(status: String) {
         mutableState.value = mutableState.value.copy(webSocketStatus = status)
     }
