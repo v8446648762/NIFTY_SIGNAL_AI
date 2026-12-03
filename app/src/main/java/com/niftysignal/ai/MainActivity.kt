@@ -230,7 +230,7 @@ class MainActivity : FragmentActivity() {
                                 else -> row
                             }
                         }
-                        if (optionTickMatched) niftyOptionChainState.value = chain.copy(rows = updatedRows, receivedAtMs = received, verified = true)
+                        if (optionTickMatched) niftyOptionChainState.value = chain.copy(rows = updatedRows, receivedAtMs = receivedAt, verified = true)
                     }
                 }
             }
