@@ -382,11 +382,10 @@ async function handleSupplementalRequest(request: Request, env: Env): Promise<Re
 
     let upstream: WebSocket | null = null;
     try {
-      const [authPayload, indices, optionRows] = await Promise.all([
-        upstoxGet("/v3/feed/market-data-feed/authorize", env.UPSTOX_ANALYTICS_TOKEN),
-        resolveIndices(env.UPSTOX_ANALYTICS_TOKEN),
-        getNiftyOptionChain(env.UPSTOX_ANALYTICS_TOKEN, "nearest").catch(() => ({ expiry: "", rows: [] })),
-      ]);
+      // Keep the live WebSocket subscription isolated to NIFTY 50.
+      // Upstox limits the "full" mode to 50 instrument keys; indices and
+      // option-chain data are served by their existing separate endpoints.
+      const authPayload = await upstoxGet("/v3/feed/market-data-feed/authorize", env.UPSTOX_ANALYTICS_TOKEN);
       const authorizedUri = authPayload.data?.authorized_redirect_uri;
       if (authPayload.status !== "success" || typeof authorizedUri !== "string") return json({ error: "invalid_upstox_authorization_response" }, 502);
       const authorizedUrl = new URL(authorizedUri);
@@ -418,9 +417,7 @@ async function handleSupplementalRequest(request: Request, env: Env): Promise<Re
       upstream.addEventListener("close", (event: CloseEvent) => closeBoth(event.code || 1000, event.reason || "Upstox disconnected"));
       upstream.addEventListener("error", () => closeBoth(1011, "Upstox socket error"));
 
-      const indexKeys = indices.map((item) => item.instrument_key);
-      const optionKeys = optionRows.rows.flatMap((row) => [row.call_options?.instrument_key, row.put_options?.instrument_key]).filter((key): key is string => typeof key === "string");
-      const instrumentKeys = [...new Set([NIFTY_50_KEY, ...indexKeys, ...optionKeys])].slice(0, 1500);
+      const instrumentKeys = [NIFTY_50_KEY];
       const subscription = new TextEncoder().encode(JSON.stringify({
         guid: crypto.randomUUID(),
         method: "sub",
