@@ -262,7 +262,13 @@ object CentralMarketEngine {
         }
         val five = convert(candles5m)
         val one = convert(candles1m)
-        if (five.isEmpty()) return CentralEngineBundle(null, null, null, null, null, null)
+        val latestFiveAt = five.lastOrNull()?.timestampMillis ?: 0L
+        val latestOneAt = one.lastOrNull()?.timestampMillis ?: 0L
+        val freshFive = latestFiveAt > 0L && nowMs - latestFiveAt in -5_000L..600_000L
+        val freshOne = latestOneAt > 0L && nowMs - latestOneAt in -5_000L..120_000L
+        if (five.isEmpty() || one.isEmpty() || !freshFive || !freshOne) {
+            return CentralEngineBundle(null, null, null, null, null, null)
+        }
 
         val indicators = SignalEngine.calculate(five)
         val signal = if (five.size >= 2 && one.size >= 2) SignalEngine.evaluate(five, one) else null
