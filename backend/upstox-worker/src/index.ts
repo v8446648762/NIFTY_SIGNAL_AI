@@ -264,6 +264,11 @@ const INDEX_SEARCHES = [
   { name: "NIFTY PHARMA", query: "Nifty Pharma", exchange: "NSE" },
 ] as const;
 
+let indexInstrumentCache: { items: Array<{ name: string; instrument_key: string }>; cachedAt: number } | null = null;
+let nearestNiftyExpiryCache: { expiry: string; cachedAt: number } | null = null;
+const INDEX_CACHE_TTL_MS = 6 * 60 * 60_000;
+const EXPIRY_CACHE_TTL_MS = 12 * 60 * 60_000;
+
 type Instrument = { instrument_key?: string; instrument_type?: string; name?: string; trading_symbol?: string };
 type OptionRow = {
   strike_price?: number;
@@ -282,6 +287,9 @@ async function upstoxGet(path: string, token: string): Promise<any> {
 }
 
 async function resolveIndices(token: string): Promise<Array<{ name: string; instrument_key: string }>> {
+  if (indexInstrumentCache && Date.now() - indexInstrumentCache.cachedAt < INDEX_CACHE_TTL_MS) {
+    return indexInstrumentCache.items;
+  }
   const results = await Promise.all(INDEX_SEARCHES.map(async (item): Promise<{ name: string; instrument_key: string } | null> => {
     try {
       const query = new URLSearchParams({ query: item.query, exchanges: item.exchange, segments: "INDEX", records: "30" });
@@ -297,7 +305,9 @@ async function resolveIndices(token: string): Promise<Array<{ name: string; inst
       return null;
     }
   }));
-  return results.filter((item): item is { name: string; instrument_key: string } => item !== null);
+  const resolved = results.filter((item): item is { name: string; instrument_key: string } => item !== null);
+  if (resolved.length > 0) indexInstrumentCache = { items: resolved, cachedAt: Date.now() };
+  return resolved;
 }
 
 async function getNiftyOptionChain(token: string, requestedExpiry: string): Promise<{ expiry: string; rows: OptionRow[] }> {
