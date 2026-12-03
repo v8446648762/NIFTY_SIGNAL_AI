@@ -13,7 +13,8 @@ data class CentralMarketSnapshot(
     val lastRealtimeTickAtMs: Long? = null,
     val webSocketStatus: String = "DISCONNECTED",
     val candlesByKey: Map<String, List<NexoraMarketCandle>> = emptyMap(),
-    val analyses: Map<String, MarketAnalysis> = emptyMap()
+    val analyses: Map<String, MarketAnalysis> = emptyMap(),
+    val engineResults: Map<String, CentralEngineBundle> = emptyMap()
 )
 
 /**
@@ -23,6 +24,7 @@ data class CentralMarketSnapshot(
  */
 object CentralMarketHub {
     private val mutableState = MutableStateFlow(CentralMarketSnapshot())
+    @Volatile private var optionChainSnapshot: OptionChainSnapshot? = null
     val state: StateFlow<CentralMarketSnapshot> = mutableState.asStateFlow()
 
     private val supportedInstruments = setOf(
@@ -71,11 +73,22 @@ object CentralMarketHub {
         val key = "$instrument|$timeframe"
         val old = mutableState.value
         val isSelected = old.selectedInstrument == instrument && old.selectedTimeframe == timeframe
+        val updatedCandles = old.candlesByKey + (key to candles.sortedBy { it.timestampMs }.takeLast(120))
+        val five = updatedCandles["$instrument|5m"].orEmpty()
+        val one = updatedCandles["$instrument|1m"].orEmpty()
+        val bundle = if (verified) CentralMarketEngine.analyseAll(
+            candles5m = five,
+            candles1m = one,
+            nowMs = System.currentTimeMillis(),
+            feedVerified = true,
+            optionChain = if (instrument == "NIFTY 50") optionChainSnapshot else null
+        ) else CentralEngineBundle(null, null, null, null, null, null)
         mutableState.value = old.copy(
             feedVerified = if (isSelected) verified else old.feedVerified,
             lastEventAtMs = if (isSelected && verified) eventTimestampMs else old.lastEventAtMs,
-            candlesByKey = old.candlesByKey + (key to candles.sortedBy { it.timestampMs }.takeLast(120)),
-            analyses = old.analyses + (key to result)
+            candlesByKey = updatedCandles,
+            analyses = old.analyses + (key to result),
+            engineResults = old.engineResults + (instrument to bundle)
         )
     }
 
@@ -142,14 +155,45 @@ object CentralMarketHub {
 
         val selectedKey = "${old.selectedInstrument}|${old.selectedTimeframe}"
         val isSelected = old.selectedInstrument == instrument
+        val five = updatedCandles["$instrument|5m"].orEmpty()
+        val oneMinute = updatedCandles["$instrument|1m"].orEmpty()
+        val bundle = CentralMarketEngine.analyseAll(
+            candles5m = five,
+            candles1m = oneMinute,
+            nowMs = receivedAtMs,
+            feedVerified = receivedAtMs - exchangeTimeMs in -5_000L..60_000L,
+            optionChain = if (instrument == "NIFTY 50") optionChainSnapshot else null
+        )
+        val updatedEngineResults = updatedAnalyses.keys.let { old.engineResults.toMutableMap() }
+        updatedEngineResults[instrument] = bundle
         mutableState.value = old.copy(
             feedVerified = if (isSelected) true else old.feedVerified,
             lastEventAtMs = if (isSelected) exchangeTimeMs else old.lastEventAtMs,
             latestRealtimePrice = price,
             lastRealtimeTickAtMs = receivedAtMs,
             candlesByKey = updatedCandles,
-            analyses = updatedAnalyses + (selectedKey to (updatedAnalyses[selectedKey] ?: MarketAnalysis(false, "WAITING FOR VERIFIED LIVE CANDLES")))
+            analyses = updatedAnalyses + (selectedKey to (updatedAnalyses[selectedKey] ?: MarketAnalysis(false, "WAITING FOR VERIFIED LIVE CANDLES"))),
+            engineResults = updatedEngineResults
         )
+    }
+
+    /** Supplies a verified, timestamped option-chain snapshot to the central analysis pipeline. */
+    @Synchronized
+    fun updateOptionChainSnapshot(snapshot: OptionChainSnapshot?) {
+        optionChainSnapshot = snapshot
+        val old = mutableState.value
+        val instrument = old.selectedInstrument
+        val five = old.candlesByKey["$instrument|5m"].orEmpty()
+        val one = old.candlesByKey["$instrument|1m"].orEmpty()
+        val fresh = snapshot != null && System.currentTimeMillis() - snapshot.capturedAtMillis in 0..300_000L
+        val bundle = CentralMarketEngine.analyseAll(
+            candles5m = five,
+            candles1m = one,
+            nowMs = System.currentTimeMillis(),
+            feedVerified = old.feedVerified && isWebSocketFresh(),
+            optionChain = if (fresh && instrument == "NIFTY 50") snapshot else null
+        )
+        mutableState.value = old.copy(engineResults = old.engineResults + (instrument to bundle))
     }
 
     fun invalidateFeed(reason: String = "FEED NOT VERIFIED") {
@@ -158,7 +202,8 @@ object CentralMarketHub {
         mutableState.value = old.copy(
             feedVerified = false,
             lastEventAtMs = null,
-            analyses = old.analyses + (key to MarketAnalysis(false, reason))
+            analyses = old.analyses + (key to MarketAnalysis(false, reason)),
+            engineResults = old.engineResults + (old.selectedInstrument to CentralEngineBundle(null, null, null, null, null, null))
         )
     }
 }
