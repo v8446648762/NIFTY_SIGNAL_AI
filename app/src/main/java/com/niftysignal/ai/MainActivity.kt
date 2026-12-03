@@ -872,8 +872,6 @@ private fun NexoraDashboard() {
                         val risk = activeEngineBundle?.risk
                         val signal = activeEngineBundle?.signal
                         val advanced = activeEngineBundle?.advancedAi
-                        val breakoutRadar = activeEngineBundle?.breakoutRadar
-                        val breakoutAi = activeEngineBundle?.breakoutIntelligence
                         Text("Market intelligence: ${intelligence?.bias ?: "WAIT"} • Supertrend: ${intelligence?.supertrend ?: "—"} • MACD: ${intelligence?.macd ?: "—"}", color = t.accent, fontSize = 9.sp)
                         Text("ADX: ${intelligence?.adx?.let { "%.1f".format(it) } ?: "—"} • Volume: ${intelligence?.volumeStatus ?: "—"}", color = MutedText, fontSize = 9.sp)
                         Text("Price action: ${intelligence?.breakoutStatus ?: "WAIT"}", color = MutedText, fontSize = 9.sp)
@@ -885,6 +883,7 @@ private fun NexoraDashboard() {
                         advanced?.warnings?.forEach { Text("• $it", color = Color(0xFFFFB85C), fontSize = 8.sp) }
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        val breakoutRadar = activeEngineBundle?.breakoutRadar
                         Text("BREAKOUT DETECTION RADAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(breakoutRadar?.status ?: "WAIT • VERIFIED LIVE FEED REQUIRED", color = if (breakoutRadar?.confirmed == true) t.positive else Color(0xFFFFB85C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -895,6 +894,7 @@ private fun NexoraDashboard() {
                         Text(breakoutRadar?.detail ?: "Radar waits for validated live candles. Cached/stale candles are display-only.", color = MutedText, fontSize = 9.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        val breakoutAi = activeEngineBundle?.breakoutIntelligence
                         Text("AI BREAKOUT INTELLIGENCE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(breakoutAi?.verdict ?: "WAIT • VERIFIED LIVE FEED REQUIRED", color = if (breakoutAi?.confirmed == true) t.positive else Color(0xFFFFB85C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
