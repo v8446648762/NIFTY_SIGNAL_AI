@@ -26,7 +26,8 @@ data class NiftyOptionRow(
     val putLtp: Double?,
     val putOi: Long?,
     val putVolume: Long?,
-    val putIv: Double?
+    val putIv: Double?,
+    val lastTradeAtMs: Long?
 )
 
 data class OptionChainSnapshot(
@@ -103,7 +104,7 @@ class UpstoxReadOnlyMarketApi(
 
     private fun fetchOptionChain() {
         try {
-            val root = get("/option-chain?expiry=current_week")
+            val root = get("/option-chain?expiry=nearest")
             val receivedAt = root.optLong("received_at", 0L)
             val array = root.optJSONArray("data") ?: throw IllegalStateException("option_chain_missing")
             val rows = buildList {
@@ -115,6 +116,8 @@ class UpstoxReadOnlyMarketApi(
                     val putMarket = put?.optJSONObject("market_data")
                     val callGreeks = call?.optJSONObject("option_greeks")
                     val putGreeks = put?.optJSONObject("option_greeks")
+                    val callTradeAt = callMarket?.optLong("last_trade_time", 0L)?.takeIf { it > 0L }
+                    val putTradeAt = putMarket?.optLong("last_trade_time", 0L)?.takeIf { it > 0L }
                     add(NiftyOptionRow(
                         strike = item.optDouble("strike_price", Double.NaN),
                         callLtp = callMarket?.optDouble("ltp")?.takeIf { it.isFinite() && it >= 0.0 },
@@ -124,15 +127,17 @@ class UpstoxReadOnlyMarketApi(
                         putLtp = putMarket?.optDouble("ltp")?.takeIf { it.isFinite() && it >= 0.0 },
                         putOi = putMarket?.optLong("oi")?.takeIf { it >= 0L },
                         putVolume = putMarket?.optLong("volume")?.takeIf { it >= 0L },
-                        putIv = putGreeks?.optDouble("iv")?.takeIf { it.isFinite() }
+                        putIv = putGreeks?.optDouble("iv")?.takeIf { it.isFinite() },
+                        lastTradeAtMs = listOfNotNull(callTradeAt, putTradeAt).maxOrNull()
                     ))
                 }
             }.filter { it.strike.isFinite() }.sortedBy { it.strike }
             if (rows.isEmpty()) throw IllegalStateException("empty_option_chain")
             val now = System.currentTimeMillis()
-            val verified = receivedAt > 0L && now - receivedAt in 0..MAX_FRESH_MS
-            onOptionChain(OptionChainSnapshot(root.optString("expiry", "current_week"), receivedAt, rows, verified))
-            onStatus(if (verified) "OPTION CHAIN SNAPSHOT RECEIVED" else "OPTION CHAIN DATA NOT FRESH")
+            val hasFreshTrade = rows.any { row -> row.lastTradeAtMs?.let { now - it in -5_000L..MAX_FRESH_MS } == true }
+            val verified = receivedAt > 0L && now - receivedAt in 0..MAX_FRESH_MS && hasFreshTrade
+            onOptionChain(OptionChainSnapshot(root.optString("expiry", "unknown"), receivedAt, rows, verified))
+            onStatus(if (verified) "OPTION CHAIN FRESH TRADE DATA" else "OPTION CHAIN SNAPSHOT • NOT LIVE VERIFIED")
         } catch (error: Exception) {
             onStatus("OPTION CHAIN FEED UNAVAILABLE")
         }
