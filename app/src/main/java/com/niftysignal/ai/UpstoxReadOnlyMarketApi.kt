@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.Closeable
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -50,7 +51,7 @@ class UpstoxReadOnlyMarketApi(
     private val onStatus: (String) -> Unit
 ) : Closeable {
     companion object {
-        private const val BASE = "https://mgrow-upstox-ws-readonly.vikaskalburgi130.workers.dev"
+        private const val BASE = "https://mgrow-upstox-readonly.vikaskalburgi130.workers.dev"
         private const val MAX_FRESH_MS = 60_000L
     }
 
@@ -90,7 +91,7 @@ class UpstoxReadOnlyMarketApi(
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
                     val ltp = item.optDouble("ltp").takeIf { it.isFinite() && it > 0.0 }
-                    val exchangeTime = item.optLong("last_trade_time", 0L).takeIf { it > 0L }
+                    val exchangeTime = parseExchangeTimeMs(item.opt("last_trade_time"))
                     val fresh = item.optBoolean("verified", false) && ltp != null &&
                         exchangeTime != null && now - exchangeTime in -5_000L..MAX_FRESH_MS
                     add(IndianIndexQuote(item.optString("name"), item.optString("instrument_key"), ltp,
@@ -119,8 +120,8 @@ class UpstoxReadOnlyMarketApi(
                     val putMarket = put?.optJSONObject("market_data")
                     val callGreeks = call?.optJSONObject("option_greeks")
                     val putGreeks = put?.optJSONObject("option_greeks")
-                    val callTradeAt = callMarket?.optLong("last_trade_time", 0L)?.takeIf { it > 0L }
-                    val putTradeAt = putMarket?.optLong("last_trade_time", 0L)?.takeIf { it > 0L }
+                    val callTradeAt = parseExchangeTimeMs(callMarket?.opt("last_trade_time"))
+                    val putTradeAt = parseExchangeTimeMs(putMarket?.opt("last_trade_time"))
                     add(NiftyOptionRow(
                         strike = item.optDouble("strike_price", Double.NaN),
                         callLtp = callMarket?.optDouble("ltp")?.takeIf { it.isFinite() && it >= 0.0 },
@@ -153,5 +154,19 @@ class UpstoxReadOnlyMarketApi(
         scheduler.shutdownNow()
         client.dispatcher.cancelAll()
         client.connectionPool.evictAll()
+    }
+}
+
+private fun parseExchangeTimeMs(value: Any?): Long? {
+    val parsed = when (value) {
+        is Number -> value.toLong()
+        is String -> value.toLongOrNull() ?: runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+        else -> null
+    } ?: return null
+    // Upstox timestamps may be epoch seconds or epoch milliseconds.
+    return when {
+        parsed in 1_000_000_000L..9_999_999_999L -> parsed * 1000L
+        parsed > 9_999_999_999L -> parsed
+        else -> null
     }
 }
