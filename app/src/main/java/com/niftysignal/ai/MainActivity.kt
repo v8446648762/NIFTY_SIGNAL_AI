@@ -660,6 +660,14 @@ private fun NexoraDashboard() {
                         Text("RSI 14 • Momentum strength", color = Color.White, fontSize = 9.sp)
                         Text("MACD / Supertrend • Trend and momentum confirmation", color = Color.White, fontSize = 9.sp)
                     }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("CENTRAL INTELLIGENCE INDICATORS", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("ADX: ${activeEngineBundle?.intelligence?.adx?.let { "%.1f".format(it) } ?: "—"}", color = Color.White, fontSize = 10.sp)
+                        Text("Market bias: ${activeEngineBundle?.intelligence?.bias ?: "WAIT"} • MACD: ${activeEngineBundle?.intelligence?.macd ?: "—"} • Supertrend: ${activeEngineBundle?.intelligence?.supertrend ?: "—"}", color = Color.White, fontSize = 9.sp)
+                        Text("Volume confirmation: ${activeEngineBundle?.intelligence?.volumeStatus ?: "WAIT"}", color = MutedText, fontSize = 9.sp)
+                        Text("Breakout / structure: ${activeEngineBundle?.intelligence?.breakoutStatus ?: "WAIT"}", color = MutedText, fontSize = 9.sp)
+                        Text("Signal engine: ${activeEngineBundle?.signal?.bias?.name ?: "WAIT"} • ${activeEngineBundle?.signal?.trend ?: "Insufficient verified candles"}", color = Color.White, fontSize = 9.sp)
+                    }
                 } else if (selectedTab == "Markets") {
                     Text("INDIAN INDICES", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text("NSE & BSE market watch • Select an index", color = MutedText, fontSize = 10.sp)
