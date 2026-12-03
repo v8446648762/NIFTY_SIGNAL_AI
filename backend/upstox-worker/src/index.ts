@@ -299,7 +299,7 @@ async function resolveIndices(token: string): Promise<Array<{ name: string; inst
         (row.name?.toLowerCase() === item.query.toLowerCase() ||
          row.trading_symbol?.toLowerCase() === item.query.toLowerCase() ||
          row.instrument_key === (item.name === "NIFTY 50" ? NIFTY_50_KEY : "")));
-      const chosen = exact ?? rows.find((row) => row.instrument_type === "INDEX");
+      const chosen = exact;
       return chosen?.instrument_key ? { name: item.name, instrument_key: chosen.instrument_key } : null;
     } catch {
       return null;
