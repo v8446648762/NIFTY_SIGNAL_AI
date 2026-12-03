@@ -86,7 +86,7 @@ object CentralMarketHub {
 
     fun isWebSocketFresh(nowMs: Long = System.currentTimeMillis()): Boolean {
         val tickAt = mutableState.value.lastRealtimeTickAtMs ?: return false
-        return nowMs - tickAt in 0..30_000L
+        return nowMs - tickAt in 0..2_500L
     }
 
     @Synchronized
