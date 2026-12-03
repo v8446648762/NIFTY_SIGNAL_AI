@@ -59,6 +59,17 @@ data class SmartScalpingAnalysis(
     val caution: String
 )
 
+
+/** All feature engines published as one read-only central analysis result. */
+data class CentralEngineBundle(
+    val indicators: IndicatorSnapshot?,
+    val signal: SignalDecision?,
+    val intelligence: MarketIntelligenceSnapshot?,
+    val nextCandle: NextCandlePrediction?,
+    val risk: RiskAssessment?,
+    val advancedAi: AdvancedSignalResult?
+)
+
 object CentralMarketEngine {
     private const val MAX_CANDLE_DELAY_AFTER_INTERVAL_MS = 90_000L
     private const val MIN_CANDLES = 30
@@ -230,6 +241,41 @@ object CentralMarketEngine {
             supertrend = supertrendValue,
             supertrendBullish = supertrendBullish
         )
+    }
+
+
+    /**
+     * Runs every existing live-analysis feature from the same validated 5m/1m candle set.
+     * Option-chain confirmation is optional input; Advanced AI remains WAIT until a
+     * timestamped, verified option-chain snapshot with a valid underlying is supplied.
+     */
+    fun analyseAll(
+        candles5m: List<NexoraMarketCandle>,
+        candles1m: List<NexoraMarketCandle>,
+        nowMs: Long,
+        feedVerified: Boolean,
+        optionChain: OptionChainSnapshot? = null
+    ): CentralEngineBundle {
+        if (!feedVerified) return CentralEngineBundle(null, null, null, null, null, null)
+        fun convert(source: List<NexoraMarketCandle>) = source.sortedBy { it.timestampMs }.map {
+            MarketCandle(it.timestampMs, it.open, it.high, it.low, it.close, it.volume)
+        }
+        val five = convert(candles5m)
+        val one = convert(candles1m)
+        if (five.isEmpty()) return CentralEngineBundle(null, null, null, null, null, null)
+
+        val indicators = SignalEngine.calculate(five)
+        val signal = if (five.size >= 2 && one.size >= 2) SignalEngine.evaluate(five, one) else null
+        val intelligence = MarketIntelligenceEngine.evaluate(five)
+        val nextCandle = NextFiveMinuteCandleEngine.evaluate(
+            fiveMinuteCandles = five,
+            oneMinuteCandles = one,
+            intelligence = intelligence,
+            stale = false
+        )
+        val risk = intelligence?.riskInputs?.let { RiskAssessmentEngine.evaluate(it) }
+        val advanced = AdvancedAiEngine.evaluate(five, one, optionChain, nowMs)
+        return CentralEngineBundle(indicators, signal, intelligence, nextCandle, risk, advanced)
     }
 
     private fun ema(values: List<Double>, period: Int): Double {
