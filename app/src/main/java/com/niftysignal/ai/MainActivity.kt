@@ -266,7 +266,7 @@ private fun NexoraDashboard() {
     var currentDateTime by remember { mutableStateOf(SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault()).format(Date())) }
     LaunchedEffect(Unit) { while (true) { currentDateTime = SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault()).format(Date()); delay(1000) } }
     var timeframe by rememberSaveable { mutableStateOf("5m") }
-    val marketIndices = listOf("NIFTY 50")
+    val marketIndices = listOf("NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT", "NIFTY NEXT 50", "SENSEX", "BANKEX", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA")
     var selectedMarketIndex by rememberSaveable { mutableStateOf(prefs.getString("selected_market_index", "NIFTY 50") ?: "NIFTY 50") }
     val centralSnapshot by CentralMarketHub.state.collectAsState()
     LaunchedEffect(selectedMarketIndex, timeframe) {
@@ -294,8 +294,7 @@ private fun NexoraDashboard() {
         "Live Chart" to "Home", "Candlestick Chart" to "Home", "Timeframes" to "Home",
         "Technical Indicators" to "Home", "VWAP" to "Home", "EMA 9" to "Home",
         "EMA 21" to "Home", "RSI" to "Home", "AI Risk Meter" to "Home",
-        "Market Sentiment" to "Home", "Global Indices" to "Markets",
-        "Indian Indices" to "Markets", "Manual Trade Journal" to "Reports",
+        "Market Sentiment" to "Home", "Indian Indices" to "Markets", "Options Chain" to "Markets", "Manual Trade Journal" to "Reports",
         "AI Signal History" to "Reports", "Excel Testing Lab" to "Reports",
         "Notifications" to "Settings", "Themes" to "Settings", "Language" to "Settings"
     )
@@ -539,7 +538,12 @@ private fun NexoraDashboard() {
                                 row.forEach { indexName ->
                                     Column(
                                         Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                                            .background(t.bg).border(1.dp, t.accent.copy(alpha = .22f), RoundedCornerShape(9.dp))
+                                            .background(if (selectedMarketIndex == indexName) t.accent.copy(alpha = .12f) else t.bg)
+                                            .border(if (selectedMarketIndex == indexName) 1.5.dp else 1.dp, if (selectedMarketIndex == indexName) t.accent else t.accent.copy(alpha = .22f), RoundedCornerShape(9.dp))
+                                            .clickable {
+                                                selectedMarketIndex = indexName
+                                                prefs.edit().putString("selected_market_index", indexName).apply()
+                                            }
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -551,6 +555,32 @@ private fun NexoraDashboard() {
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("LIVE CANDLESTICK CHART", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("NIFTY 50 WebSocket ticks only • other indices require their own verified feed", color = MutedText, fontSize = 8.sp)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "2h", "4h", "1D").forEach { tf ->
+                                Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if (timeframe == tf) t.accent else t.bg).clickable { timeframe = tf }.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                    Text(if (tf == "1D") "Daily" else tf, color = if (timeframe == tf) t.bg else MutedText, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified && selectedMarketIndex == "NIFTY 50", Modifier.width(720.dp).height(190.dp))
+                        }
+                        Text(if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) "WEBSOCKET LIVE • VERIFIED TICKS" else if (selectedMarketIndex == "NIFTY 50") "WAITING FOR VERIFIED LIVE TICKS" else "FEED NOT CONNECTED • NOT LIVE", color = if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("OPTIONS CHAIN WORKSPACE", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Read-only option chain • live underlying/option feed is not connected yet", color = MutedText, fontSize = 9.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf("CALL OI", "CALL LTP", "STRIKE", "PUT LTP", "PUT OI").forEach { Text(it, color = MutedText, fontSize = 7.sp, modifier = Modifier.weight(1f)) }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            repeat(5) { Text("—", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f)) }
+                        }
+                        Text("OPTION DATA NOT CONNECTED • NO PLACEHOLDER PRICES", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
