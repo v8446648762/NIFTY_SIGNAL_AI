@@ -62,12 +62,22 @@ async function resolveIndices(token: string): Promise<Array<{ name: string; inst
   return results.filter((item): item is { name: string; instrument_key: string } => item !== null);
 }
 
-async function getNiftyOptionChain(token: string, expiry: string): Promise<OptionRow[]> {
-  const safeExpiry = new Set(["current_week", "next_week", "far_week", "current_month", "next_month", "far_month"]);
-  if (!safeExpiry.has(expiry) && !/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) throw new Error("invalid_expiry");
+async function getNiftyOptionChain(token: string, requestedExpiry: string): Promise<{ expiry: string; rows: OptionRow[] }> {
+  let expiry = requestedExpiry;
+  if (expiry === "nearest") {
+    const contractsQuery = new URLSearchParams({ instrument_key: NIFTY_50_KEY });
+    const contracts = await upstoxGet(`/v2/option/contract?${contractsQuery.toString()}`, token);
+    const todayIndia = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const expiries = [...new Set((Array.isArray(contracts.data) ? contracts.data : [])
+      .map((item: { expiry?: string }) => item.expiry)
+      .filter((value: unknown): value is string => typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value >= todayIndia))]
+      .sort();
+    expiry = expiries[0] ?? "";
+  }
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) throw new Error("no_valid_option_expiry");
   const query = new URLSearchParams({ instrument_key: NIFTY_50_KEY, expiry_date: expiry });
   const payload = await upstoxGet(`/v2/option/chain?${query.toString()}`, token);
-  return Array.isArray(payload.data) ? payload.data as OptionRow[] : [];
+  return { expiry, rows: Array.isArray(payload.data) ? payload.data as OptionRow[] : [] };
 }
 
 async function allowed(request: Request, env: Env): Promise<Response | null> {
@@ -116,8 +126,8 @@ export default {
           return json({ status: "success", received_at: Date.now(), indices });
         }
         const expiry = url.searchParams.get("expiry") ?? "current_week";
-        const rows = await getNiftyOptionChain(env.UPSTOX_ANALYTICS_TOKEN, expiry);
-        return json({ status: "success", underlying: NIFTY_50_KEY, expiry, received_at: Date.now(), data: rows });
+        const chain = await getNiftyOptionChain(env.UPSTOX_ANALYTICS_TOKEN, expiry);
+        return json({ status: "success", underlying: NIFTY_50_KEY, expiry: chain.expiry, received_at: Date.now(), data: chain.rows });
       } catch (error) {
         const message = error instanceof Error ? error.message : "upstream_error";
         return json({ status: "unavailable", error: message }, 502);
@@ -134,7 +144,7 @@ export default {
       const [authPayload, indices, optionRows] = await Promise.all([
         upstoxGet("/v3/feed/market-data-feed/authorize", env.UPSTOX_ANALYTICS_TOKEN),
         resolveIndices(env.UPSTOX_ANALYTICS_TOKEN),
-        getNiftyOptionChain(env.UPSTOX_ANALYTICS_TOKEN, "current_week").catch(() => []),
+        getNiftyOptionChain(env.UPSTOX_ANALYTICS_TOKEN, "nearest").catch(() => ({ expiry: "", rows: [] })),
       ]);
       const authorizedUri = authPayload.data?.authorized_redirect_uri;
       if (authPayload.status !== "success" || typeof authorizedUri !== "string") return json({ error: "invalid_upstox_authorization_response" }, 502);
@@ -168,7 +178,7 @@ export default {
       upstream.addEventListener("error", () => closeBoth(1011, "Upstox socket error"));
 
       const indexKeys = indices.map((item) => item.instrument_key);
-      const optionKeys = optionRows.flatMap((row) => [row.call_options?.instrument_key, row.put_options?.instrument_key]).filter((key): key is string => typeof key === "string");
+      const optionKeys = optionRows.rows.flatMap((row) => [row.call_options?.instrument_key, row.put_options?.instrument_key]).filter((key): key is string => typeof key === "string");
       const instrumentKeys = [...new Set([NIFTY_50_KEY, ...indexKeys, ...optionKeys])].slice(0, 1500);
       const subscription = new TextEncoder().encode(JSON.stringify({
         guid: crypto.randomUUID(),
