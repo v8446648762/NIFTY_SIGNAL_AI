@@ -1,0 +1,39 @@
+name: Build MGrow Cloudflare Worker bundle
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/mgrow-upstox-websocket-isolated-20261203
+    paths:
+      - 'backend/upstox-worker/**'
+      - '.github/workflows/worker-bundle.yml'
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/upstox-worker
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Worker dependencies
+        run: npm install
+      - name: Build exact Wrangler deployment bundle without deploying
+        run: npx wrangler deploy --dry-run --outdir ./dist-bundle
+      - name: Verify WebSocket route is present in bundle
+        run: |
+          test -d dist-bundle
+          grep -R -q 'websocket_upgrade_required' dist-bundle
+          grep -R -q 'upstox_websocket_handshake_failed' dist-bundle
+      - name: Upload compiled Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MGrow-upstox-readonly-worker-bundle
+          path: backend/upstox-worker/dist-bundle/
+          if-no-files-found: error
