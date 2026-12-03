@@ -872,6 +872,8 @@ private fun NexoraDashboard() {
                         val risk = activeEngineBundle?.risk
                         val signal = activeEngineBundle?.signal
                         val advanced = activeEngineBundle?.advancedAi
+                        val breakoutRadar = activeEngineBundle?.breakoutRadar
+                        val breakoutAi = activeEngineBundle?.breakoutIntelligence
                         Text("Market intelligence: ${intelligence?.bias ?: "WAIT"} • Supertrend: ${intelligence?.supertrend ?: "—"} • MACD: ${intelligence?.macd ?: "—"}", color = t.accent, fontSize = 9.sp)
                         Text("ADX: ${intelligence?.adx?.let { "%.1f".format(it) } ?: "—"} • Volume: ${intelligence?.volumeStatus ?: "—"}", color = MutedText, fontSize = 9.sp)
                         Text("Price action: ${intelligence?.breakoutStatus ?: "WAIT"}", color = MutedText, fontSize = 9.sp)
@@ -881,6 +883,27 @@ private fun NexoraDashboard() {
                         Text("Advanced AI: ${advanced?.bias?.name ?: "WAIT"} • ${advanced?.confidenceLabel ?: "Awaiting verified option-chain PCR"}", color = Color.White, fontSize = 9.sp)
                         advanced?.reasons?.forEach { Text("• $it", color = MutedText, fontSize = 8.sp) }
                         advanced?.warnings?.forEach { Text("• $it", color = Color(0xFFFFB85C), fontSize = 8.sp) }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("BREAKOUT DETECTION RADAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(breakoutRadar?.status ?: "WAIT • VERIFIED LIVE FEED REQUIRED", color = if (breakoutRadar?.confirmed == true) t.positive else Color(0xFFFFB85C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            MetricCard(t, "RESISTANCE", breakoutRadar?.resistance?.let { "%.2f".format(it) } ?: "—", t.positive, Modifier.weight(1f))
+                            MetricCard(t, "SUPPORT", breakoutRadar?.support?.let { "%.2f".format(it) } ?: "—", Color(0xFFFF6B7A), Modifier.weight(1f))
+                            MetricCard(t, "VOLUME", breakoutRadar?.volumeRatio?.let { "%.2fx".format(it) } ?: "—", t.accent, Modifier.weight(1f))
+                        }
+                        Text(breakoutRadar?.detail ?: "Radar waits for validated live candles. Cached/stale candles are display-only.", color = MutedText, fontSize = 9.sp)
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("AI BREAKOUT INTELLIGENCE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(breakoutAi?.verdict ?: "WAIT • VERIFIED LIVE FEED REQUIRED", color = if (breakoutAi?.confirmed == true) t.positive else Color(0xFFFFB85C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            MetricCard(t, "STRENGTH", breakoutAi?.strengthScore?.let { "$it/100" } ?: "—", t.accent, Modifier.weight(1f))
+                            MetricCard(t, "FALSE BREAK", breakoutAi?.falseBreakoutRisk?.let { "$it%" } ?: "—", Color(0xFFFFB85C), Modifier.weight(1f))
+                            MetricCard(t, "CONFIDENCE", breakoutAi?.confidence?.let { "$it%" } ?: "—", t.positive, Modifier.weight(1f))
+                        }
+                        breakoutAi?.reasons?.forEach { Text("• $it", color = MutedText, fontSize = 8.sp) }
+                        Text(breakoutAi?.caution ?: "No breakout verdict from stale or unverified data. Analysis only; no orders.", color = MutedText, fontSize = 9.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
