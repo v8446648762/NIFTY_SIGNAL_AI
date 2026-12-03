@@ -1,17 +1,20 @@
 # MGrow Upstox WebSocket proxy (isolated)
 
-This is a separate Worker project. It does not modify or replace `mgrow-upstox-readonly`.
+This is a separate read-only Worker project. It does not modify or replace `mgrow-upstox-readonly`.
 
-## Secrets
-Configure `UPSTOX_ANALYTICS_TOKEN` as a Cloudflare encrypted secret on this Worker. The secret must be added independently; Worker secrets are not shared between Workers. Never put the token in Android, Git, or chat.
+## Secret and protection
+Configure `UPSTOX_ANALYTICS_TOKEN` as a Cloudflare encrypted secret on this Worker. Worker secrets are not shared between Workers, so this secret must be configured independently. Never put the token in Android, Git, or chat.
+The `WS_LIMITER` binding is mandatory. Confirm the rate-limiter namespace in Cloudflare before deployment.
 
-## Endpoint
-- `GET /health`: readiness only.
-- `GET /ws` with `Upgrade: websocket`: obtains a one-time Upstox V3 authorized WebSocket URL server-side, connects upstream, subscribes only to `NSE_INDEX|Nifty 50` in `full` mode, and relays binary protobuf frames to the client.
+## Endpoints
+- `GET /health`: readiness only; it does not claim a broker connection.
+- `GET /indices`: resolves the allowlisted NSE/BSE indices through Upstox Instrument Search and returns verified quote snapshots only.
+- `GET /option-chain?expiry=current_week`: read-only NIFTY 50 option chain from Upstox. Allowed expiries: current/next/far week or month, or YYYY-MM-DD.
+- `GET /ws` with `Upgrade: websocket`: obtains a one-time Upstox V3 authorization URL server-side, resolves the allowlisted Indian indices, fetches current-week NIFTY option contracts, subscribes to NIFTY 50 + resolved indices + CE/PE contracts in full mode, and relays binary Protobuf frames. Subscription JSON is sent in a binary WebSocket frame as required by Upstox V3.
 
-The endpoint is read-only and fixed to NIFTY 50. It exposes no order APIs. Rate limiting is required before public deployment. Do not deploy until the Cloudflare rate-limit binding is confirmed and the encrypted token secret is configured.
+No order, trade, funds, or portfolio endpoints are exposed. The Worker uses only read-only market data endpoints. It is separate from the existing HTTPS feed and its Worker.
 
 ## Deploy
-From this directory: `npm ci && npm test`, then configure the secret and deploy with `npm run deploy`.
+From this directory: `npm ci && npm test`, then configure the encrypted secret and confirmed rate-limiter binding, then `npm run deploy`.
 
-This worker is not yet wired into the Android app. The existing HTTPS adapter, service, and current Worker are deliberately untouched. Android protobuf decoding and a fail-safe parallel integration must be completed and tested before switching any UI to WebSocket.
+The Android app still needs to consume `/indices` and `/option-chain` responses and decode all subscribed instrument keys before these additional instruments can be shown as LIVE. Do not claim live status until fresh, timestamp-validated ticks are received.
