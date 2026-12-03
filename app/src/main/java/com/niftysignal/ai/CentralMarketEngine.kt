@@ -73,7 +73,8 @@ object CentralMarketEngine {
         if (candles.size < MIN_CANDLES) return MarketAnalysis(false, "INSUFFICIENT CANDLE HISTORY")
         val sorted = candles.sortedBy { it.timestampMs }
         val last = sorted.last()
-        if (nowMs - last.timestampMs !in 0..MAX_CANDLE_AGE_MS) {
+        val candleAgeMs = nowMs - (last.timestampMs + timeframeMs)
+        if (candleAgeMs !in 0..MAX_CANDLE_AGE_MS) {
             return MarketAnalysis(false, "STALE OR FUTURE MARKET DATA")
         }
         if (sorted.any { !it.open.isFinite() || !it.high.isFinite() || !it.low.isFinite() ||
