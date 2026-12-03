@@ -334,6 +334,50 @@ private fun NexoraDashboard() {
     val optionChain by mainActivity.niftyOptionChainState
     val auxiliaryMarketStatus by mainActivity.auxiliaryMarketStatusState
     val indexQuoteByName = indexQuotes.associateBy { it.name }
+    val activeEngineBundle = centralSnapshot.engineResults[selectedMarketIndex]
+
+    // Route the already-received read-only option-chain snapshot into central analysis.
+    // This consumes UI state only; it does not change any feed, socket, or API connection.
+    LaunchedEffect(optionChain, centralSnapshot.lastRealtimeTickAtMs) {
+        val chain = optionChain
+        val spot = centralSnapshot.latestRealtimePrice
+        val fresh = chain?.verified == true && chain.receivedAtMs > 0L &&
+            System.currentTimeMillis() - chain.receivedAtMs in 0..300_000L &&
+            spot != null && spot.isFinite() && spot > 0.0 &&
+            CentralMarketHub.isWebSocketFresh()
+        if (fresh && chain != null && spot != null) {
+            val strikes = chain.rows.map { row ->
+                OptionChainStrike(
+                    strike = row.strike,
+                    callOi = row.callOi?.toDouble(),
+                    callOiChange = null,
+                    callVolume = row.callVolume?.toDouble(),
+                    callLtp = row.callLtp,
+                    putOi = row.putOi?.toDouble(),
+                    putOiChange = null,
+                    putVolume = row.putVolume?.toDouble(),
+                    putLtp = row.putLtp
+                )
+            }
+            val callTotal = strikes.sumOf { it.callOi ?: 0.0 }
+            val putTotal = strikes.sumOf { it.putOi ?: 0.0 }
+            val analysis = OptionChainAnalysis(
+                strikes = strikes,
+                totalCallOi = callTotal,
+                totalPutOi = putTotal,
+                pcr = if (callTotal > 0.0) putTotal / callTotal else null,
+                maxCallOiStrike = strikes.filter { it.callOi != null }.maxByOrNull { it.callOi!! }?.strike,
+                maxPutOiStrike = strikes.filter { it.putOi != null }.maxByOrNull { it.putOi!! }?.strike,
+                maxCallAdditionStrike = null,
+                maxPutAdditionStrike = null,
+                totalRows = strikes.size,
+                warnings = emptyList()
+            )
+            CentralMarketHub.updateOptionChainSnapshot(OptionChainSnapshot(analysis, chain.receivedAtMs, spot))
+        } else {
+            CentralMarketHub.updateOptionChainSnapshot(null)
+        }
+    }
 
     if (selectedMarketIndex !in marketIndices) selectedMarketIndex = "NIFTY 50"
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
@@ -476,9 +520,9 @@ private fun NexoraDashboard() {
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    MetricCard(t, "AI MARKET BIAS", "Awaiting feed", t.accent, Modifier.weight(1f))
-                    MetricCard(t, "RISK METER", "Not calculated", t.glow, Modifier.weight(1f))
-                    MetricCard(t, "SENTIMENT", "No data", t.positive, Modifier.weight(1f))
+                    MetricCard(t, "AI MARKET BIAS", activeEngineBundle?.intelligence?.bias ?: "WAIT", t.accent, Modifier.weight(1f))
+                    MetricCard(t, "RISK METER", activeEngineBundle?.risk?.let { "${it.score}/100 • ${it.band.name}" } ?: "WAIT", t.glow, Modifier.weight(1f))
+                    MetricCard(t, "SENTIMENT", activeEngineBundle?.signal?.trend ?: "WAIT", t.positive, Modifier.weight(1f))
                 }
 
                 GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
@@ -810,8 +854,21 @@ private fun NexoraDashboard() {
                         }
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
-                        Text("SMART ANALYSIS INPUTS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("EMA 9/21 • VWAP • RSI • MACD • Supertrend • Volume • Candle structure • Support/resistance • Breakout confirmation", color = MutedText, fontSize = 9.sp)
+                        Text("UNIFIED CENTRAL ENGINE • ALL MODULES", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val intelligence = activeEngineBundle?.intelligence
+                        val next = activeEngineBundle?.nextCandle
+                        val risk = activeEngineBundle?.risk
+                        val signal = activeEngineBundle?.signal
+                        val advanced = activeEngineBundle?.advancedAi
+                        Text("Market intelligence: ${intelligence?.bias ?: "WAIT"} • Supertrend: ${intelligence?.supertrend ?: "—"} • MACD: ${intelligence?.macd ?: "—"}", color = t.accent, fontSize = 9.sp)
+                        Text("ADX: ${intelligence?.adx?.let { "%.1f".format(it) } ?: "—"} • Volume: ${intelligence?.volumeStatus ?: "—"}", color = MutedText, fontSize = 9.sp)
+                        Text("Price action: ${intelligence?.breakoutStatus ?: "WAIT"}", color = MutedText, fontSize = 9.sp)
+                        Text("Signal engine: ${signal?.bias?.name ?: "WAIT"} • ${signal?.trend ?: "Insufficient validated candles"} • Confirmed: ${signal?.confirmed ?: false}", color = Color.White, fontSize = 9.sp)
+                        Text("Next 5m candle: ${next?.direction?.name ?: "WAIT"} • Score UP ${next?.bullishScore ?: 0} / DOWN ${next?.bearishScore ?: 0} • Confidence ${next?.heuristicConfidence?.let { "$it%" } ?: "—"}", color = Color.White, fontSize = 9.sp)
+                        Text("Risk: ${risk?.score?.let { "$it/100" } ?: "—"} • ${risk?.band?.name ?: "WAIT"}", color = if (risk == null) MutedText else t.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Advanced AI: ${advanced?.bias?.name ?: "WAIT"} • ${advanced?.confidenceLabel ?: "Awaiting verified option-chain PCR"}", color = Color.White, fontSize = 9.sp)
+                        advanced?.reasons?.forEach { Text("• $it", color = MutedText, fontSize = 8.sp) }
+                        advanced?.warnings?.forEach { Text("• $it", color = Color(0xFFFFB85C), fontSize = 8.sp) }
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
