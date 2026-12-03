@@ -46,7 +46,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return json({ service: "mgrow-upstox-proxy", status: "ready", brokerConnected: false });
   }
 
-  if (url.pathname === "/ws" || url.pathname === "/indices" || url.pathname === "/option-chain") {
+  if (url.pathname === "/ws" || url.pathname === "/ws-check" || url.pathname === "/indices" || url.pathname === "/option-chain") {
     return handleSupplementalRequest(request, env);
   }
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
@@ -344,6 +344,25 @@ async function handleSupplementalRequest(request: Request, env: Env): Promise<Re
     const limited = await env.QUOTE_LIMITER.limit({ key: `nifty-readonly:supplemental:${clientIp}` });
     if (!limited.success) return json({ error: "rate_limit_exceeded" }, 429, { "retry-after": "60" });
   } catch { return json({ error: "rate_limiter_unavailable" }, 503); }
+
+  if (url.pathname === "/ws-check") {
+    try {
+      const authPayload = await upstoxGet("/v3/feed/market-data-feed/authorize", env.UPSTOX_ANALYTICS_TOKEN);
+      const authorizedUri = authPayload.data?.authorized_redirect_uri;
+      if (authPayload.status !== "success" || typeof authorizedUri !== "string") {
+        return json({ status: "failed", stage: "authorization_response_invalid" }, 502);
+      }
+      const authorizedUrl = new URL(authorizedUri);
+      if (authorizedUrl.protocol !== "wss:" || !authorizedUrl.hostname.endsWith(".upstox.com")) {
+        return json({ status: "failed", stage: "authorized_websocket_url_invalid" }, 502);
+      }
+      return json({ status: "authorized", stage: "upstox_authorization_ok", websocketHost: authorizedUrl.hostname });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown_error";
+      const safeCode = /^upstream_\\d{3}$/.test(message) ? message : "authorization_request_failed";
+      return json({ status: "failed", stage: safeCode }, 502);
+    }
+  }
 
   if (url.pathname === "/indices" || url.pathname === "/option-chain") {
     try {
