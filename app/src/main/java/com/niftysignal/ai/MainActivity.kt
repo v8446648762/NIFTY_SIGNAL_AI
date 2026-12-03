@@ -51,6 +51,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -288,6 +289,19 @@ private fun NexoraDashboard() {
 
     if (selectedMarketIndex !in marketIndices) selectedMarketIndex = "NIFTY 50"
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
+    var featureSearch by rememberSaveable { mutableStateOf("") }
+    val featureDestinations = listOf(
+        "Live Chart" to "Home", "Candlestick Chart" to "Home", "Timeframes" to "Home",
+        "Technical Indicators" to "Home", "VWAP" to "Home", "EMA 9" to "Home",
+        "EMA 21" to "Home", "RSI" to "Home", "AI Risk Meter" to "Home",
+        "Market Sentiment" to "Home", "Global Indices" to "Markets",
+        "Indian Indices" to "Markets", "Manual Trade Journal" to "Reports",
+        "AI Signal History" to "Reports", "Excel Testing Lab" to "Reports",
+        "Notifications" to "Settings", "Themes" to "Settings", "Language" to "Settings"
+    )
+    val matchingFeatures = if (featureSearch.isBlank()) emptyList() else
+        featureDestinations.filter { it.first.contains(featureSearch.trim(), ignoreCase = true) }
+    val globalIndices = listOf("S&P 500", "Dow Jones", "NASDAQ Composite", "FTSE 100", "DAX 40", "CAC 40", "Nikkei 225", "Hang Seng", "Shanghai Composite", "ASX 200")
     val t = themes[themeIndex]
     val compact = uiStyle == 2
     val tabs = listOf("Home", "Markets", "AI Lab", "Reports", "Settings")
@@ -322,6 +336,34 @@ private fun NexoraDashboard() {
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 15.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 15.dp)
             ) {
+                OutlinedTextField(
+                    value = featureSearch,
+                    onValueChange = { featureSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("SEARCH FEATURES", color = MutedText, fontSize = 10.sp) },
+                    placeholder = { Text("Search chart, indicators, reports, settings…", color = MutedText, fontSize = 10.sp) }
+                )
+                if (matchingFeatures.isNotEmpty()) {
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        matchingFeatures.forEach { item ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    selectedTab = item.second
+                                    showSettings = item.second == "Settings"
+                                    featureSearch = ""
+                                }.padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(item.first, color = Color.White, fontSize = 11.sp)
+                                Text(item.second, color = t.accent, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                } else if (featureSearch.isNotBlank()) {
+                    Text("No matching feature found", color = MutedText, fontSize = 10.sp)
+                }
                 if (selectedTab == "Home") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(t.accent.copy(alpha = .16f)).border(1.dp, t.accent.copy(alpha = .7f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
@@ -486,6 +528,27 @@ private fun NexoraDashboard() {
                                         Text(if (active) "SELECTED" else "SELECT", color = MutedText, fontSize = 7.sp)
                                     }
                                 }
+                            }
+                        }
+                    }
+                    GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
+                        Text("GLOBAL INDICES WATCHLIST", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("International markets • live feed not connected yet", color = MutedText, fontSize = 9.sp)
+                        globalIndices.chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { indexName ->
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                            .background(t.bg).border(1.dp, t.accent.copy(alpha = .22f), RoundedCornerShape(9.dp))
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(indexName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("NOT CONNECTED", color = Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                        Text("—", color = MutedText, fontSize = 14.sp)
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
