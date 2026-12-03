@@ -305,22 +305,29 @@ private fun NexoraDashboard() {
     val marketIndices = listOf("NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT", "NIFTY NEXT 50", "SENSEX", "BANKEX", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA")
     var selectedMarketIndex by rememberSaveable { mutableStateOf(prefs.getString("selected_market_index", "NIFTY 50") ?: "NIFTY 50") }
     val centralSnapshot by CentralMarketHub.state.collectAsState()
+    var freshnessNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250L)
+            val now = System.currentTimeMillis()
+            freshnessNowMs = now
+            val snapshot = CentralMarketHub.state.value
+            if (snapshot.feedVerified && !CentralMarketHub.isWebSocketFresh(now)) {
+                CentralMarketHub.invalidateFeed("STALE MARKET DATA")
+                if (snapshot.webSocketStatus.startsWith("LIVE")) {
+                    CentralMarketHub.updateWebSocketStatus("STALE • WAITING FOR FRESH UPSTOX TICK")
+                }
+            }
+        }
+    }
     LaunchedEffect(selectedMarketIndex, timeframe) {
         CentralMarketHub.select(selectedMarketIndex, timeframe)
     }
     val activeAnalysis = centralSnapshot.analyses["$selectedMarketIndex|$timeframe"]
-    // Never surface a heuristic/cached verdict unless the feed itself is verified fresh.
-    val analysisReady = activeAnalysis?.isValid == true && centralSnapshot.feedVerified
+    // LIVE is allowed only while a real Upstox WebSocket tick remains fresh.
+    val verifiedRealtimeLive = centralSnapshot.feedVerified && CentralMarketHub.isWebSocketFresh(freshnessNowMs)
+    val analysisReady = activeAnalysis?.isValid == true && verifiedRealtimeLive
     val activeCandles = centralSnapshot.candlesByKey["$selectedMarketIndex|$timeframe"].orEmpty()
-    LaunchedEffect(centralSnapshot.lastEventAtMs, centralSnapshot.feedVerified) {
-        val lastTickAt = centralSnapshot.lastEventAtMs
-        if (centralSnapshot.feedVerified && lastTickAt != null) {
-            delay(31_000L)
-            if (System.currentTimeMillis() - lastTickAt > 30_000L) {
-                CentralMarketHub.invalidateFeed("STALE MARKET DATA")
-            }
-        }
-    }
     val mainActivity = context as MainActivity
     val feedStatus by mainActivity.feedStatusState
     val indexQuotes by mainActivity.indianIndexQuotesState
@@ -416,7 +423,7 @@ private fun NexoraDashboard() {
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val verifiedLive = centralSnapshot.feedVerified
+                            val verifiedLive = verifiedRealtimeLive
                             Box(Modifier.size(7.dp).clip(CircleShape).background(if (verifiedLive) t.positive else Color(0xFFFFB85C)))
                             Spacer(Modifier.width(5.dp))
                             Text(if (verifiedLive) "LIVE" else "NOT LIVE", color = if (verifiedLive) t.positive else Color(0xFFFFB85C), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
@@ -480,7 +487,7 @@ private fun NexoraDashboard() {
                             Text(tr(language, "Price Action"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .6.sp)
                             Text("$selectedMarketIndex  /  $timeframe  /  CENTRAL ENGINE", color = MutedText, fontSize = 8.sp)
                         }
-                        Text(if (centralSnapshot.feedVerified) "LIVE CANDLES" else "STALE / NOT LIVE", color = if (centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (verifiedRealtimeLive) "LIVE CANDLES" else "STALE / NOT LIVE", color = if (verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("1m", "3m", "5m", "10m", "15m", "30m", "1h", "2h", "4h", "1D").forEach { tf ->
@@ -490,10 +497,10 @@ private fun NexoraDashboard() {
                         }
                     }
                     Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified, Modifier.width(720.dp).height(175.dp))
+                        LiveCandlestickChart(t, activeCandles, verifiedRealtimeLive, Modifier.width(720.dp).height(175.dp))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (centralSnapshot.feedVerified) "Upstox verified • $timeframe candles" else if (activeCandles.isNotEmpty()) "STALE • Last received candles (not live)" else "Waiting for verified Upstox candles", color = MutedText, fontSize = 8.sp)
+                        Text(if (verifiedRealtimeLive) "Upstox verified • $timeframe candles" else if (activeCandles.isNotEmpty()) "STALE • Last received candles (not live)" else "Waiting for verified Upstox candles", color = MutedText, fontSize = 8.sp)
                         Text(activeCandles.lastOrNull()?.let { "%.2f".format(it.close) } ?: "—", color = t.accent, fontSize = 8.sp)
                     }
                 }
@@ -501,7 +508,7 @@ private fun NexoraDashboard() {
                 GlassPanel(t, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(tr(language, "Technical Indicators"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "ENGINE VERIFIED" else "WAITING FOR VERIFIED DATA", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "ENGINE VERIFIED" else "WAITING FOR VERIFIED DATA", color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     listOf(
                         listOf("VWAP" to activeAnalysis?.vwap, "EMA 9" to activeAnalysis?.ema9, "EMA 21" to activeAnalysis?.ema21),
@@ -529,10 +536,10 @@ private fun NexoraDashboard() {
                 GlassPanel(t, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(tr(language, "AI Signal Center"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "CENTRAL ENGINE • LIVE" else "WAITING / NOT LIVE", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "CENTRAL ENGINE • LIVE" else "WAITING / NOT LIVE", color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) activeAnalysis.verdict.name else "WAIT • VERIFIED DATA REQUIRED", color = t.accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "UP ${activeAnalysis.upProbability}%  •  DOWN ${activeAnalysis.downProbability}%  •  Trend score ${activeAnalysis.trendScore}" else "No signal is published until the selected timeframe has fresh, verified candles and the central engine validates the data.", color = MutedText, fontSize = 10.sp)
+                    Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) activeAnalysis.verdict.name else "WAIT • VERIFIED DATA REQUIRED", color = t.accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "UP ${activeAnalysis.upProbability}%  •  DOWN ${activeAnalysis.downProbability}%  •  Trend score ${activeAnalysis.trendScore}" else "No signal is published until the selected timeframe has fresh, verified candles and the central engine validates the data.", color = MutedText, fontSize = 10.sp)
                     Text("Analysis only • Read-only • No order execution", color = MutedText, fontSize = 8.sp)
                 }
 
@@ -612,9 +619,9 @@ private fun NexoraDashboard() {
                             }
                         }
                         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified && selectedMarketIndex == "NIFTY 50", Modifier.width(720.dp).height(190.dp))
+                            LiveCandlestickChart(t, activeCandles, verifiedRealtimeLive && selectedMarketIndex == "NIFTY 50", Modifier.width(720.dp).height(190.dp))
                         }
-                        Text(if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) "WEBSOCKET LIVE • VERIFIED TICKS" else if (selectedMarketIndex == "NIFTY 50") "WAITING FOR VERIFIED LIVE TICKS" else "FEED NOT CONNECTED • NOT LIVE", color = if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (selectedMarketIndex == "NIFTY 50" && verifiedRealtimeLive) "WEBSOCKET LIVE • VERIFIED TICKS" else if (selectedMarketIndex == "NIFTY 50") "WAITING FOR VERIFIED LIVE TICKS" else "FEED NOT CONNECTED • NOT LIVE", color = if (selectedMarketIndex == "NIFTY 50" && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("NIFTY 50 OPTION CHAIN • READ ONLY", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -644,10 +651,10 @@ private fun NexoraDashboard() {
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(if (centralSnapshot.feedVerified) "LIVE" else "STALE / NOT LIVE", color = if (centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (verifiedRealtimeLive) "LIVE" else "STALE / NOT LIVE", color = if (verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(activeCandles.lastOrNull()?.let { "%.2f".format(it.close) } ?: "— — —", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                        Text(if (centralSnapshot.feedVerified) "Latest verified $timeframe candle close" else "Last candle close • not confirmed live", color = MutedText, fontSize = 9.sp)
+                        Text(if (verifiedRealtimeLive) "Latest verified $timeframe candle close" else "Last candle close • not confirmed live", color = MutedText, fontSize = 9.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("PRICE ACTION", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -659,9 +666,9 @@ private fun NexoraDashboard() {
                             }
                         }
                         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            LiveCandlestickChart(t, activeCandles, centralSnapshot.feedVerified, Modifier.width(720.dp).height(210.dp))
+                            LiveCandlestickChart(t, activeCandles, verifiedRealtimeLive, Modifier.width(720.dp).height(210.dp))
                         }
-                        Text(if (centralSnapshot.feedVerified) "Verified Upstox $timeframe candles • read-only" else if (activeCandles.isNotEmpty()) "STALE DATA • chart is not marked LIVE" else "No verified candles received yet", color = MutedText, fontSize = 8.sp)
+                        Text(if (verifiedRealtimeLive) "Verified Upstox $timeframe candles • read-only" else if (activeCandles.isNotEmpty()) "STALE DATA • chart is not marked LIVE" else "No verified candles received yet", color = MutedText, fontSize = 8.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("TECHNICAL INDICATORS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -748,9 +755,9 @@ private fun NexoraDashboard() {
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("CENTRAL ENGINE ALERTS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) "UPDATED" else "INACTIVE", color = if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "UPDATED" else "INACTIVE", color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
-                        if (activeAnalysis?.isValid == true && centralSnapshot.feedVerified) {
+                        if (activeAnalysis?.isValid == true && verifiedRealtimeLive) {
                             activeAnalysis.explanation.forEach { reason -> Text("• $reason", color = MutedText, fontSize = 9.sp) }
                             Text("Breakout ${activeAnalysis.breakoutProbability}% • Breakdown ${activeAnalysis.breakdownProbability}% • Fake breakout ${activeAnalysis.fakeBreakoutProbability}%", color = t.accent, fontSize = 9.sp)
                         } else {
@@ -780,9 +787,9 @@ private fun NexoraDashboard() {
                             Text("✓  ${tr(language, "Saved automatically")}", color = t.positive, fontSize = 8.sp)
                         }
                         Text("LIVE MARKET DATA", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(if (centralSnapshot.feedVerified) "Verified fresh market ticks received." else "No fresh verified tick: market remains NOT LIVE.", color = MutedText, fontSize = 8.sp)
+                        Text(if (verifiedRealtimeLive) "Verified fresh market ticks received." else "No fresh verified tick: market remains NOT LIVE.", color = MutedText, fontSize = 8.sp)
                         Text("MGrow secure Upstox Worker • Read-only", color = MutedText, fontSize = 9.sp)
-                        Text("Feed status: $feedStatus", color = if (centralSnapshot.feedVerified) t.positive else MutedText, fontSize = 9.sp)
+                        Text("Feed status: $feedStatus", color = if (verifiedRealtimeLive) t.positive else MutedText, fontSize = 9.sp)
                         Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
                         Text("SECURITY & NOTIFICATIONS", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
