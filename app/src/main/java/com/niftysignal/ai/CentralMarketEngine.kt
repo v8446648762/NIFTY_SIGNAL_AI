@@ -60,7 +60,7 @@ data class SmartScalpingAnalysis(
 )
 
 object CentralMarketEngine {
-    private const val MAX_CANDLE_AGE_MS = 90_000L
+    private const val MAX_CANDLE_DELAY_AFTER_INTERVAL_MS = 90_000L
     private const val MIN_CANDLES = 30
 
     fun analyse(
@@ -70,11 +70,17 @@ object CentralMarketEngine {
         timeframeMs: Long = 5 * 60_000L
     ): MarketAnalysis {
         if (!feedVerified) return MarketAnalysis(false, "FEED NOT VERIFIED")
+        if (timeframeMs <= 0L) return MarketAnalysis(false, "INVALID TIMEFRAME")
         if (candles.size < MIN_CANDLES) return MarketAnalysis(false, "INSUFFICIENT CANDLE HISTORY")
         val sorted = candles.sortedBy { it.timestampMs }
         val last = sorted.last()
+        // Candle timestamps identify the candle start. A completed 5m candle can
+        // naturally be almost 5 minutes old while the next candle is forming.
+        // Fresh receipt is verified separately by CentralMarketHub (30s); allow
+        // one full candle interval plus a 90s delivery grace here.
         val candleAgeMs = nowMs - (last.timestampMs + timeframeMs)
-        if (candleAgeMs !in 0..MAX_CANDLE_AGE_MS) {
+        val maxAllowedCandleAgeMs = timeframeMs + MAX_CANDLE_DELAY_AFTER_INTERVAL_MS
+        if (candleAgeMs !in 0..maxAllowedCandleAgeMs) {
             return MarketAnalysis(false, "STALE OR FUTURE MARKET DATA")
         }
         if (sorted.any { !it.open.isFinite() || !it.high.isFinite() || !it.low.isFinite() ||
@@ -83,8 +89,6 @@ object CentralMarketEngine {
                     it.high < it.low }) {
             return MarketAnalysis(false, "INVALID OHLCV DATA")
         }
-        if (timeframeMs <= 0L) return MarketAnalysis(false, "INVALID TIMEFRAME")
-
         val closes = sorted.map { it.close }
         val ema9 = ema(closes, 9)
         val ema21 = ema(closes, 21)
