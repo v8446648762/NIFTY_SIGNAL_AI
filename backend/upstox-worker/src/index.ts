@@ -273,13 +273,6 @@ type OptionRow = {
   put_options?: { instrument_key?: string; market_data?: Record<string, unknown>; option_greeks?: Record<string, unknown> };
 };
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-}
-
 async function upstoxGet(path: string, token: string): Promise<any> {
   const response = await fetch(`${API}${path}`, {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
