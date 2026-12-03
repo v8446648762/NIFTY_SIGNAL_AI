@@ -301,7 +301,7 @@ private fun NexoraDashboard() {
     )
     val matchingFeatures = if (featureSearch.isBlank()) emptyList() else
         featureDestinations.filter { it.first.contains(featureSearch.trim(), ignoreCase = true) }
-    val globalIndices = listOf("S&P 500", "Dow Jones", "NASDAQ Composite", "FTSE 100", "DAX 40", "CAC 40", "Nikkei 225", "Hang Seng", "Shanghai Composite", "ASX 200")
+    val indianIndices = listOf("NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT", "NIFTY NEXT 50", "SENSEX", "BANKEX", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA")
     val t = themes[themeIndex]
     val compact = uiStyle == 2
     val tabs = listOf("Home", "Markets", "AI Lab", "Reports", "Settings")
@@ -532,9 +532,9 @@ private fun NexoraDashboard() {
                         }
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
-                        Text("GLOBAL INDICES WATCHLIST", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("International markets • live feed not connected yet", color = MutedText, fontSize = 9.sp)
-                        globalIndices.chunked(2).forEach { row ->
+                        Text("INDIAN INDICES WATCHLIST", color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("NSE & BSE indices • only verified feeds show LIVE", color = MutedText, fontSize = 9.sp)
+                        indianIndices.chunked(2).forEach { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { indexName ->
                                     Column(
@@ -544,7 +544,7 @@ private fun NexoraDashboard() {
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Text(indexName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text("NOT CONNECTED", color = Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (indexName == "NIFTY 50" && centralSnapshot.feedVerified) "LIVE VERIFIED" else "FEED NOT CONNECTED", color = if (indexName == "NIFTY 50" && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                         Text("—", color = MutedText, fontSize = 14.sp)
                                     }
                                 }
