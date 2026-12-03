@@ -33,7 +33,7 @@ data class NiftyOptionRow(
     val lastTradeAtMs: Long?
 )
 
-data class OptionChainSnapshot(
+data class NiftyOptionChainFeedSnapshot(
     val expiry: String,
     val receivedAtMs: Long,
     val rows: List<NiftyOptionRow>,
@@ -46,7 +46,7 @@ data class OptionChainSnapshot(
  */
 class UpstoxReadOnlyMarketApi(
     private val onIndices: (List<IndianIndexQuote>) -> Unit,
-    private val onOptionChain: (OptionChainSnapshot) -> Unit,
+    private val onOptionChain: (NiftyOptionChainFeedSnapshot) -> Unit,
     private val onStatus: (String) -> Unit
 ) : Closeable {
     companion object {
@@ -141,7 +141,7 @@ class UpstoxReadOnlyMarketApi(
             val now = System.currentTimeMillis()
             val hasFreshTrade = rows.any { row -> row.lastTradeAtMs?.let { now - it in -5_000L..MAX_FRESH_MS } == true }
             val verified = receivedAt > 0L && now - receivedAt in 0..MAX_FRESH_MS && hasFreshTrade
-            onOptionChain(OptionChainSnapshot(root.optString("expiry", "unknown"), receivedAt, rows, verified))
+            onOptionChain(NiftyOptionChainFeedSnapshot(root.optString("expiry", "unknown"), receivedAt, rows, verified))
             onStatus(if (verified) "OPTION CHAIN FRESH TRADE DATA" else "OPTION CHAIN SNAPSHOT • NOT LIVE VERIFIED")
         } catch (error: Exception) {
             onStatus("OPTION CHAIN FEED UNAVAILABLE")
