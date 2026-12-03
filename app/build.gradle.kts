@@ -10,6 +10,7 @@ val androidVersionCode = maxOf(ciBuildNumber, 202)
 android {
     namespace = "com.niftysignal.ai"
     compileSdk = 35
+    buildFeatures { compose = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,8 +49,6 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 }
-
-buildFeatures { compose = true }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
