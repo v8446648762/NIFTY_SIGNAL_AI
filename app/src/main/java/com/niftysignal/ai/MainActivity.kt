@@ -175,6 +175,10 @@ class MainActivity : FragmentActivity() {
         override fun onSnapshot(snapshot: MarketDataSnapshot) {
             runOnUiThread {
                 if (snapshot.isStale) {
+                    val staleFive = snapshot.fiveMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
+                    val staleOne = snapshot.oneMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
+                    CentralMarketHub.publishCachedCandles("NIFTY 50", "5m", staleFive)
+                    CentralMarketHub.publishCachedCandles("NIFTY 50", "1m", staleOne)
                     if (!CentralMarketHub.isWebSocketFresh()) {
                         CentralMarketHub.invalidateFeed(snapshot.staleReason ?: "STALE MARKET DATA")
                     }
