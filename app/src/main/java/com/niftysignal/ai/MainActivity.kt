@@ -538,6 +538,10 @@ private fun NexoraDashboard() {
                             Text(if (activeAnalysis?.isValid == true) "ENGINE ACTIVE" else "WAITING FOR VERIFIED FEED", color = if (activeAnalysis?.isValid == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(activeAnalysis?.status ?: "No probabilities or verdict are shown until fresh, verified OHLCV candles reach the engine.", color = MutedText, fontSize = 9.sp)
+                        Text("UPSTOX WEBSOCKET • ${centralSnapshot.webSocketStatus}", color = if (centralSnapshot.webSocketStatus.startsWith("LIVE")) t.positive else MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        centralSnapshot.latestRealtimePrice?.let { price ->
+                            Text("REAL-TIME NIFTY • %.2f".format(price), color = t.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Text("NEXT CANDLE PROBABILITY", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
