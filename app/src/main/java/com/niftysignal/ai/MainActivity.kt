@@ -159,6 +159,10 @@ class MainActivity : FragmentActivity() {
     private var marketFeedBound = false
     private var marketFeedService: MarketDataForegroundService? = null
     private var webSocketFeed: UpstoxWebSocketMarketDataFeed? = null
+    private var readOnlyMarketApi: UpstoxReadOnlyMarketApi? = null
+    val indianIndexQuotesState = mutableStateOf<List<IndianIndexQuote>>(emptyList())
+    val niftyOptionChainState = mutableStateOf<OptionChainSnapshot?>(null)
+    val auxiliaryMarketStatusState = mutableStateOf("AUXILIARY FEEDS CONNECTING")
     private val marketFeedListener = object : MarketDataFeed.Listener {
         override fun onStatusChanged(status: FeedConnectionState, message: String?) {
             runOnUiThread {
@@ -207,8 +211,16 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread { CentralMarketHub.publishRealtimeTick(price, exchangeTime, receivedAt) }
             }
         ).also { it.connect() }
+        readOnlyMarketApi?.close()
+        readOnlyMarketApi = UpstoxReadOnlyMarketApi(
+            onIndices = { quotes -> runOnUiThread { indianIndexQuotesState.value = quotes } },
+            onOptionChain = { chain -> runOnUiThread { niftyOptionChainState.value = chain } },
+            onStatus = { status -> runOnUiThread { auxiliaryMarketStatusState.value = status } }
+        ).also { it.start() }
     }
     override fun onStop() {
+        readOnlyMarketApi?.close()
+        readOnlyMarketApi = null
         webSocketFeed?.close()
         webSocketFeed = null
         marketFeedService?.disconnect()
@@ -285,7 +297,12 @@ private fun NexoraDashboard() {
             }
         }
     }
-    val feedStatus by (context as MainActivity).feedStatusState
+    val mainActivity = context as MainActivity
+    val feedStatus by mainActivity.feedStatusState
+    val indexQuotes by mainActivity.indianIndexQuotesState
+    val optionChain by mainActivity.niftyOptionChainState
+    val auxiliaryMarketStatus by mainActivity.auxiliaryMarketStatusState
+    val indexQuoteByName = indexQuotes.associateBy { it.name }
 
     if (selectedMarketIndex !in marketIndices) selectedMarketIndex = "NIFTY 50"
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
@@ -548,8 +565,11 @@ private fun NexoraDashboard() {
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Text(indexName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text(if (indexName == "NIFTY 50" && centralSnapshot.feedVerified) "LIVE VERIFIED" else "FEED NOT CONNECTED", color = if (indexName == "NIFTY 50" && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                        Text("—", color = MutedText, fontSize = 14.sp)
+                                        val quote = indexQuoteByName[indexName]
+                                        val quoteFresh = quote?.verified == true && quote.ltp != null
+                                        Text(if (quoteFresh) "LIVE VERIFIED" else if (quote?.ltp != null) "STALE • NOT LIVE" else "FEED NOT CONNECTED", color = if (quoteFresh) t.positive else Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                        Text(quote?.ltp?.takeIf { quoteFresh }?.let { "%.2f".format(it) } ?: "—", color = if (quoteFresh) Color.White else MutedText, fontSize = 14.sp)
+                                        Text(quote?.netChange?.takeIf { quoteFresh }?.let { "%+.2f".format(it) } ?: "", color = if ((quote?.netChange ?: 0.0) >= 0.0) t.positive else Color(0xFFFFB85C), fontSize = 8.sp)
                                     }
                                 }
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -572,15 +592,29 @@ private fun NexoraDashboard() {
                         Text(if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) "WEBSOCKET LIVE • VERIFIED TICKS" else if (selectedMarketIndex == "NIFTY 50") "WAITING FOR VERIFIED LIVE TICKS" else "FEED NOT CONNECTED • NOT LIVE", color = if (selectedMarketIndex == "NIFTY 50" && centralSnapshot.feedVerified) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
-                        Text("OPTIONS CHAIN WORKSPACE", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Read-only option chain • live underlying/option feed is not connected yet", color = MutedText, fontSize = 9.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            listOf("CALL OI", "CALL LTP", "STRIKE", "PUT LTP", "PUT OI").forEach { Text(it, color = MutedText, fontSize = 7.sp, modifier = Modifier.weight(1f)) }
+                        Text("NIFTY 50 OPTION CHAIN • READ ONLY", color = t.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Expiry: ${optionChain?.expiry ?: "—"} • ${auxiliaryMarketStatus}", color = MutedText, fontSize = 8.sp)
+                        Text(if (optionChain?.verified == true) "FRESH OPTION TRADES VERIFIED" else "OPTION CHAIN SNAPSHOT • LIVE NOT VERIFIED", color = if (optionChain?.verified == true) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("CE OI", "CE LTP", "STRIKE", "PE LTP", "PE OI").forEach { Text(it, color = MutedText, fontSize = 8.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center) }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            repeat(5) { Text("—", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f)) }
+                        val optionRows = optionChain?.rows.orEmpty()
+                        val spot = activeCandles.lastOrNull()?.close
+                        val visibleRows = if (spot != null && optionRows.isNotEmpty()) optionRows.sortedBy { kotlin.math.abs(it.strike - spot) }.take(15).sortedBy { it.strike } else optionRows.take(15)
+                        if (visibleRows.isEmpty()) {
+                            Text("Waiting for Upstox option-chain response", color = MutedText, fontSize = 9.sp)
+                        } else {
+                            visibleRows.forEach { row ->
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(row.callOi?.toString() ?: "—", color = MutedText, fontSize = 8.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center)
+                                    Text(row.callLtp?.let { "%.2f".format(it) } ?: "—", color = t.positive, fontSize = 8.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center)
+                                    Text("%.0f".format(row.strike), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center)
+                                    Text(row.putLtp?.let { "%.2f".format(it) } ?: "—", color = Color(0xFFFFB85C), fontSize = 8.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center)
+                                    Text(row.putOi?.toString() ?: "—", color = MutedText, fontSize = 8.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.Center)
+                                }
+                            }
                         }
-                        Text("OPTION DATA NOT CONNECTED • NO PLACEHOLDER PRICES", color = Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("Volume / IV available from the same read-only snapshot • no orders or trade actions", color = MutedText, fontSize = 7.sp)
                     }
                     GlassPanel(t, Modifier.fillMaxWidth(), uiStyle) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
