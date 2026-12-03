@@ -44,7 +44,7 @@ async function upstoxGet(path: string, token: string): Promise<any> {
 }
 
 async function resolveIndices(token: string): Promise<Array<{ name: string; instrument_key: string }>> {
-  const results = await Promise.all(INDEX_SEARCHES.map(async (item) => {
+  const results = await Promise.all(INDEX_SEARCHES.map(async (item): Promise<{ name: string; instrument_key: string } | null> => {
     try {
       const query = new URLSearchParams({ query: item.query, exchanges: item.exchange, segments: "INDEX", records: "30" });
       const payload = await upstoxGet(`/v2/instruments/search?${query.toString()}`, token);
