@@ -93,7 +93,7 @@ object CentralMarketHub {
         val oneCandle = if (lastOne?.timestampMs == oneMinuteStart) {
             lastOne.copy(high = maxOf(lastOne.high, price), low = minOf(lastOne.low, price), close = price)
         } else {
-            NexoraMarketCandle(oneMinuteStart, price, price, price, price, 0L)
+            NexoraMarketCandle(oneMinuteStart, price, price, price, price, 0.0)
         }
         val one = (if (lastOne?.timestampMs == oneMinuteStart) previousOne.dropLast(1) else previousOne)
             .plus(oneCandle).takeLast(120)
