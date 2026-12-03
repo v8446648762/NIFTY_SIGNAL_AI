@@ -207,8 +207,28 @@ class MainActivity : FragmentActivity() {
         webSocketFeed?.close()
         webSocketFeed = UpstoxWebSocketMarketDataFeed(
             onStatus = { status -> runOnUiThread { CentralMarketHub.updateWebSocketStatus(status) } },
-            onVerifiedTick = { price, exchangeTime, receivedAt ->
-                runOnUiThread { CentralMarketHub.publishRealtimeTick(price, exchangeTime, receivedAt) }
+            onVerifiedTick = { instrumentKey, price, exchangeTime, receivedAt ->
+                runOnUiThread {
+                    if (instrumentKey == "NSE_INDEX|Nifty 50") {
+                        CentralMarketHub.publishRealtimeTick(price, exchangeTime, receivedAt)
+                    }
+                    indianIndexQuotesState.value = indianIndexQuotesState.value.map { quote ->
+                        if (quote.instrumentKey == instrumentKey) quote.copy(
+                            ltp = price, exchangeTimeMs = exchangeTime, verified = true
+                        ) else quote
+                    }
+                    niftyOptionChainState.value?.let { chain ->
+                        var optionTickMatched = false
+                        val updatedRows = chain.rows.map { row ->
+                            when (instrumentKey) {
+                                row.callInstrumentKey -> { optionTickMatched = true; row.copy(callLtp = price, lastTradeAtMs = exchangeTime) }
+                                row.putInstrumentKey -> { optionTickMatched = true; row.copy(putLtp = price, lastTradeAtMs = exchangeTime) }
+                                else -> row
+                            }
+                        }
+                        if (optionTickMatched) niftyOptionChainState.value = chain.copy(rows = updatedRows, verified = true)
+                    }
+                }
             }
         ).also { it.connect() }
         readOnlyMarketApi?.close()
