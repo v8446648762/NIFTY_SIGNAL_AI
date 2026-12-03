@@ -70,11 +70,11 @@ async function getNiftyOptionChain(token: string, requestedExpiry: string): Prom
     const todayIndia = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
     const expiries: string[] = Array.from(new Set<string>((Array.isArray(contracts.data) ? contracts.data : [])
       .map((item: { expiry?: string }) => item.expiry)
-      .filter((value: unknown): value is string => typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value >= todayIndia)))
+      .filter((value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= todayIndia)))
       .sort();
     expiry = expiries[0] ?? "";
   }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry)) throw new Error("no_valid_option_expiry");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) throw new Error("no_valid_option_expiry");
   const query = new URLSearchParams({ instrument_key: NIFTY_50_KEY, expiry_date: expiry });
   const payload = await upstoxGet(`/v2/option/chain?${query.toString()}`, token);
   return { expiry, rows: Array.isArray(payload.data) ? payload.data as OptionRow[] : [] };
