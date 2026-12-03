@@ -167,7 +167,7 @@ class MainActivity : FragmentActivity() {
         override fun onStatusChanged(status: FeedConnectionState, message: String?) {
             runOnUiThread {
                 feedStatusState.value = message ?: status.name
-                if (status != FeedConnectionState.LIVE) {
+                if (status != FeedConnectionState.LIVE && !CentralMarketHub.isWebSocketFresh()) {
                     CentralMarketHub.invalidateFeed(message ?: status.name)
                 }
             }
@@ -175,7 +175,9 @@ class MainActivity : FragmentActivity() {
         override fun onSnapshot(snapshot: MarketDataSnapshot) {
             runOnUiThread {
                 if (snapshot.isStale) {
-                    CentralMarketHub.invalidateFeed(snapshot.staleReason ?: "STALE MARKET DATA")
+                    if (!CentralMarketHub.isWebSocketFresh()) {
+                        CentralMarketHub.invalidateFeed(snapshot.staleReason ?: "STALE MARKET DATA")
+                    }
                     feedStatusState.value = snapshot.staleReason ?: "STALE MARKET DATA"
                     return@runOnUiThread
                 }
@@ -209,8 +211,10 @@ class MainActivity : FragmentActivity() {
             onStatus = { status -> runOnUiThread { CentralMarketHub.updateWebSocketStatus(status) } },
             onVerifiedTick = { instrumentKey, price, exchangeTime, receivedAt ->
                 runOnUiThread {
-                    if (instrumentKey == "NSE_INDEX|Nifty 50") {
-                        CentralMarketHub.publishRealtimeTick(price, exchangeTime, receivedAt)
+                    val matchingIndex = indianIndexQuotesState.value.firstOrNull { it.instrumentKey == instrumentKey }
+                    val indexName = matchingIndex?.name ?: if (instrumentKey == "NSE_INDEX|Nifty 50") "NIFTY 50" else null
+                    if (indexName != null) {
+                        CentralMarketHub.publishRealtimeTick(indexName, price, exchangeTime, receivedAt)
                     }
                     indianIndexQuotesState.value = indianIndexQuotesState.value.map { quote ->
                         if (quote.instrumentKey == instrumentKey) quote.copy(
@@ -226,7 +230,7 @@ class MainActivity : FragmentActivity() {
                                 else -> row
                             }
                         }
-                        if (optionTickMatched) niftyOptionChainState.value = chain.copy(rows = updatedRows, verified = true)
+                        if (optionTickMatched) niftyOptionChainState.value = chain.copy(rows = updatedRows, receivedAtMs = received, verified = true)
                     }
                 }
             }
@@ -586,7 +590,8 @@ private fun NexoraDashboard() {
                                     ) {
                                         Text(indexName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         val quote = indexQuoteByName[indexName]
-                                        val quoteFresh = quote?.verified == true && quote.ltp != null
+                                        val quoteFresh = quote?.verified == true && quote.ltp != null &&
+                                            quote.exchangeTimeMs?.let { System.currentTimeMillis() - it in -5_000L..60_000L } == true
                                         Text(if (quoteFresh) "LIVE VERIFIED" else if (quote?.ltp != null) "STALE • NOT LIVE" else "FEED NOT CONNECTED", color = if (quoteFresh) t.positive else Color(0xFFFFB85C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                         Text(quote?.ltp?.takeIf { quoteFresh }?.let { "%.2f".format(it) } ?: "—", color = if (quoteFresh) Color.White else MutedText, fontSize = 14.sp)
                                         Text(quote?.netChange?.takeIf { quoteFresh }?.let { "%+.2f".format(it) } ?: "", color = if ((quote?.netChange ?: 0.0) >= 0.0) t.positive else Color(0xFFFFB85C), fontSize = 8.sp)
