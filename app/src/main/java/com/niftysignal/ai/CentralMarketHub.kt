@@ -9,6 +9,7 @@ data class CentralMarketSnapshot(
     val selectedTimeframe: String = "5m",
     val feedVerified: Boolean = false,
     val lastEventAtMs: Long? = null,
+    val candlesByKey: Map<String, List<NexoraMarketCandle>> = emptyMap(),
     val analyses: Map<String, MarketAnalysis> = emptyMap()
 )
 
@@ -64,6 +65,7 @@ object CentralMarketHub {
         mutableState.value = old.copy(
             feedVerified = if (isSelected) verified else old.feedVerified,
             lastEventAtMs = if (isSelected && verified) eventTimestampMs else old.lastEventAtMs,
+            candlesByKey = old.candlesByKey + (key to candles.sortedBy { it.timestampMs }.takeLast(120)),
             analyses = old.analyses + (key to result)
         )
     }
