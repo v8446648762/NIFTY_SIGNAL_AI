@@ -25,12 +25,15 @@ object CentralMarketHub {
     private val mutableState = MutableStateFlow(CentralMarketSnapshot())
     val state: StateFlow<CentralMarketSnapshot> = mutableState.asStateFlow()
 
-    private val supportedInstruments = setOf("NIFTY 50", "BANKNIFTY", "SENSEX", "FINNIFTY")
-    private val timeframeMillis = mapOf(
+    private val supportedInstruments = setOf("NIFTY 50")
+    private val timeframeMillis = linkedMapOf(
         "1m" to 60_000L, "3m" to 180_000L, "5m" to 300_000L,
         "10m" to 600_000L, "15m" to 900_000L, "30m" to 1_800_000L,
-        "1h" to 3_600_000L, "1D" to 86_400_000L
+        "1h" to 3_600_000L, "2h" to 7_200_000L, "4h" to 14_400_000L,
+        "1D" to 86_400_000L
     )
+    // NSE sessions start at 09:15 IST (03:45 UTC); align larger candles to that session.
+    private const val NSE_SESSION_ANCHOR_MS = 13_500_000L
 
     fun select(instrument: String, timeframe: String) {
         if (instrument !in supportedInstruments || timeframe !in timeframeMillis) return
@@ -83,12 +86,57 @@ object CentralMarketHub {
         if (!price.isFinite() || price <= 0.0) return
         if (receivedAtMs - exchangeTimeMs !in -5_000L..60_000L) return
         val old = mutableState.value
-        mutableState.value = old.copy(latestRealtimePrice = price, lastRealtimeTickAtMs = receivedAtMs)
-        // Only completed OHLC candles from the unchanged HTTPS adapter enter analysis.
-        val one = old.candlesByKey["NIFTY 50|1m"].orEmpty()
-        val five = old.candlesByKey["NIFTY 50|5m"].orEmpty()
-        if (one.size >= 30) publishVerifiedCandles("NIFTY 50", "1m", one, receivedAtMs, true)
-        if (five.size >= 30) publishVerifiedCandles("NIFTY 50", "5m", five, receivedAtMs, true)
+        val oneMinuteMs = timeframeMillis.getValue("1m")
+        val oneMinuteStart = Math.floorDiv(exchangeTimeMs, oneMinuteMs) * oneMinuteMs
+        val previousOne = old.candlesByKey["NIFTY 50|1m"].orEmpty()
+        val lastOne = previousOne.lastOrNull()
+        val oneCandle = if (lastOne?.timestampMs == oneMinuteStart) {
+            lastOne.copy(high = maxOf(lastOne.high, price), low = minOf(lastOne.low, price), close = price)
+        } else {
+            NexoraMarketCandle(oneMinuteStart, price, price, price, price, 0L)
+        }
+        val one = (if (lastOne?.timestampMs == oneMinuteStart) previousOne.dropLast(1) else previousOne)
+            .plus(oneCandle).takeLast(120)
+
+        val updatedCandles = old.candlesByKey.toMutableMap()
+        val updatedAnalyses = old.analyses.toMutableMap()
+        updatedCandles["NIFTY 50|1m"] = one
+
+        timeframeMillis.forEach { (timeframe, duration) ->
+            val anchor = if (timeframe == "1D" || timeframe.endsWith("h")) NSE_SESSION_ANCHOR_MS else 0L
+            val grouped = one.groupBy { Math.floorDiv(it.timestampMs - anchor, duration) }
+            val aggregated = grouped.entries.sortedBy { it.key }.map { (bucket, items) ->
+                val sorted = items.sortedBy { it.timestampMs }
+                val first = sorted.first()
+                NexoraMarketCandle(
+                    Math.floorDiv(first.timestampMs - anchor, duration) * duration + anchor,
+                    first.open,
+                    sorted.maxOf { it.high },
+                    sorted.minOf { it.low },
+                    sorted.last().close,
+                    sorted.sumOf { it.volume }
+                )
+            }.takeLast(120)
+            val key = "NIFTY 50|$timeframe"
+            updatedCandles[key] = aggregated
+            val analysis = CentralMarketEngine.analyse(
+                candles = aggregated,
+                nowMs = receivedAtMs,
+                feedVerified = true,
+                timeframeMs = duration
+            )
+            updatedAnalyses[key] = analysis
+        }
+
+        val selectedKey = "${old.selectedInstrument}|${old.selectedTimeframe}"
+        mutableState.value = old.copy(
+            feedVerified = old.selectedInstrument == "NIFTY 50",
+            lastEventAtMs = exchangeTimeMs,
+            latestRealtimePrice = price,
+            lastRealtimeTickAtMs = receivedAtMs,
+            candlesByKey = updatedCandles,
+            analyses = updatedAnalyses + (selectedKey to (updatedAnalyses[selectedKey] ?: MarketAnalysis(false, "WAITING FOR VERIFIED LIVE CANDLES")))
+        )
     }
 
     fun invalidateFeed(reason: String = "FEED NOT VERIFIED") {
