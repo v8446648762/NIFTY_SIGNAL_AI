@@ -25,7 +25,10 @@ object CentralMarketHub {
     private val mutableState = MutableStateFlow(CentralMarketSnapshot())
     val state: StateFlow<CentralMarketSnapshot> = mutableState.asStateFlow()
 
-    private val supportedInstruments = setOf("NIFTY 50")
+    private val supportedInstruments = setOf(
+        "NIFTY 50", "NIFTY BANK", "NIFTY FINANCIAL SERVICES", "NIFTY MIDCAP SELECT",
+        "NIFTY NEXT 50", "SENSEX", "BANKEX", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA"
+    )
     private val timeframeMillis = linkedMapOf(
         "1m" to 60_000L, "3m" to 180_000L, "5m" to 300_000L,
         "10m" to 600_000L, "15m" to 900_000L, "30m" to 1_800_000L,
@@ -81,14 +84,23 @@ object CentralMarketHub {
         mutableState.value = mutableState.value.copy(webSocketStatus = status)
     }
 
+    fun isWebSocketFresh(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val tickAt = mutableState.value.lastRealtimeTickAtMs ?: return false
+        return nowMs - tickAt in 0..30_000L
+    }
+
     @Synchronized
-    fun publishRealtimeTick(price: Double, exchangeTimeMs: Long, receivedAtMs: Long) {
-        if (!price.isFinite() || price <= 0.0) return
+    fun publishRealtimeTick(price: Double, exchangeTimeMs: Long, receivedAtMs: Long) =
+        publishRealtimeTick("NIFTY 50", price, exchangeTimeMs, receivedAtMs)
+
+    @Synchronized
+    fun publishRealtimeTick(instrument: String, price: Double, exchangeTimeMs: Long, receivedAtMs: Long) {
+        if (instrument !in supportedInstruments || !price.isFinite() || price <= 0.0) return
         if (receivedAtMs - exchangeTimeMs !in -5_000L..60_000L) return
         val old = mutableState.value
         val oneMinuteMs = timeframeMillis.getValue("1m")
         val oneMinuteStart = Math.floorDiv(exchangeTimeMs, oneMinuteMs) * oneMinuteMs
-        val previousOne = old.candlesByKey["NIFTY 50|1m"].orEmpty()
+        val previousOne = old.candlesByKey["$instrument|1m"].orEmpty()
         val lastOne = previousOne.lastOrNull()
         val oneCandle = if (lastOne?.timestampMs == oneMinuteStart) {
             lastOne.copy(high = maxOf(lastOne.high, price), low = minOf(lastOne.low, price), close = price)
@@ -100,7 +112,7 @@ object CentralMarketHub {
 
         val updatedCandles = old.candlesByKey.toMutableMap()
         val updatedAnalyses = old.analyses.toMutableMap()
-        updatedCandles["NIFTY 50|1m"] = one
+        updatedCandles["$instrument|1m"] = one
 
         timeframeMillis.forEach { (timeframe, duration) ->
             val anchor = if (timeframe == "1D" || timeframe.endsWith("h")) NSE_SESSION_ANCHOR_MS else 0L
@@ -117,7 +129,7 @@ object CentralMarketHub {
                     sorted.sumOf { it.volume }
                 )
             }.takeLast(120)
-            val key = "NIFTY 50|$timeframe"
+            val key = "$instrument|$timeframe"
             updatedCandles[key] = aggregated
             val analysis = CentralMarketEngine.analyse(
                 candles = aggregated,
@@ -129,9 +141,10 @@ object CentralMarketHub {
         }
 
         val selectedKey = "${old.selectedInstrument}|${old.selectedTimeframe}"
+        val isSelected = old.selectedInstrument == instrument
         mutableState.value = old.copy(
-            feedVerified = old.selectedInstrument == "NIFTY 50",
-            lastEventAtMs = exchangeTimeMs,
+            feedVerified = if (isSelected) true else old.feedVerified,
+            lastEventAtMs = if (isSelected) exchangeTimeMs else old.lastEventAtMs,
             latestRealtimePrice = price,
             lastRealtimeTickAtMs = receivedAtMs,
             candlesByKey = updatedCandles,
