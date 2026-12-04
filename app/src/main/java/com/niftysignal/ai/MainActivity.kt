@@ -76,6 +76,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -241,7 +243,11 @@ class MainActivity : FragmentActivity() {
         ).also { it.connect() }
         readOnlyMarketApi?.close()
         readOnlyMarketApi = UpstoxReadOnlyMarketApi(
-            onIndices = { quotes -> runOnUiThread { indianIndexQuotesState.value = quotes } },
+            onIndices = { quotes -> runOnUiThread {
+                val mergedQuotes = mergeWithCachedIndexQuotes(quotes)
+                indianIndexQuotesState.value = mergedQuotes
+                persistLastIndexQuotes(mergedQuotes)
+            } },
             onOptionChain = { chain -> runOnUiThread { niftyOptionChainState.value = chain } },
             onStatus = { status -> runOnUiThread { auxiliaryMarketStatusState.value = status } }
         ).also { it.start() }
@@ -260,8 +266,76 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    private fun cachedIndexQuotes(): List<IndianIndexQuote> {
+        val raw = getSharedPreferences("mgrow_last_market_data", Context.MODE_PRIVATE)
+            .getString("index_quotes", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val ltp = item.optDouble("ltp", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
+                    val high = item.optDouble("day_high", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
+                    val low = item.optDouble("day_low", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
+                    val volumeValue = item.optLong("volume", -1L).takeIf { it >= 0L }
+                    val exchangeTime = item.optLong("exchange_time_ms", -1L).takeIf { it > 0L }
+                    if (ltp != null || high != null || low != null || volumeValue != null) {
+                        add(IndianIndexQuote(
+                            name = item.optString("name"),
+                            instrumentKey = item.optString("instrument_key"),
+                            ltp = ltp,
+                            netChange = item.optDouble("net_change", Double.NaN).takeIf { it.isFinite() },
+                            dayHigh = high,
+                            dayLow = low,
+                            volume = volumeValue,
+                            exchangeTimeMs = exchangeTime,
+                            verified = false
+                        ))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun mergeWithCachedIndexQuotes(incoming: List<IndianIndexQuote>): List<IndianIndexQuote> {
+        val previous = (indianIndexQuotesState.value + cachedIndexQuotes()).associateBy { it.name }
+        return incoming.map { quote ->
+            val old = previous[quote.name]
+            quote.copy(
+                ltp = quote.ltp ?: old?.ltp,
+                netChange = quote.netChange ?: old?.netChange,
+                dayHigh = quote.dayHigh ?: old?.dayHigh,
+                dayLow = quote.dayLow ?: old?.dayLow,
+                volume = quote.volume ?: old?.volume,
+                exchangeTimeMs = quote.exchangeTimeMs ?: old?.exchangeTimeMs
+            )
+        }.ifEmpty { previous.values.toList() }
+    }
+
+    private fun persistLastIndexQuotes(quotes: List<IndianIndexQuote>) {
+        val array = JSONArray()
+        quotes.forEach { quote ->
+            if (quote.ltp == null && quote.dayHigh == null && quote.dayLow == null && quote.volume == null) return@forEach
+            array.put(JSONObject().apply {
+                put("name", quote.name)
+                put("instrument_key", quote.instrumentKey)
+                put("ltp", quote.ltp ?: JSONObject.NULL)
+                put("net_change", quote.netChange ?: JSONObject.NULL)
+                put("day_high", quote.dayHigh ?: JSONObject.NULL)
+                put("day_low", quote.dayLow ?: JSONObject.NULL)
+                put("volume", quote.volume ?: JSONObject.NULL)
+                put("exchange_time_ms", quote.exchangeTimeMs ?: JSONObject.NULL)
+            })
+        }
+        if (array.length() > 0) {
+            getSharedPreferences("mgrow_last_market_data", Context.MODE_PRIVATE)
+                .edit().putString("index_quotes", array.toString()).apply()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        indianIndexQuotesState.value = cachedIndexQuotes()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("nexora_alerts", "NEXORA Alerts", NotificationManager.IMPORTANCE_DEFAULT)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
