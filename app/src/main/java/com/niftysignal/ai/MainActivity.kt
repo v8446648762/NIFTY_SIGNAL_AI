@@ -478,7 +478,7 @@ private fun NexoraDashboard() {
                         }
                         // Never expose a raw transport status such as "LIVE" here:
                         // the only LIVE label is gated by a fresh, verified WebSocket tick.
-                        Text(if (verifiedLive) "VERIFIED TICKS" else "FEED NOT VERIFIED", color = MutedText, fontSize = 7.sp)
+                        Text(if (verifiedRealtimeLive) "VERIFIED TICKS" else "FEED NOT VERIFIED", color = MutedText, fontSize = 7.sp)
                     }
                 }
 
