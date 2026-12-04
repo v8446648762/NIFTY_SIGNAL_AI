@@ -516,7 +516,12 @@ private fun NexoraDashboard() {
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("DAY HIGH" to "—", "DAY LOW" to "—", "VOLUME" to "—").forEach { item ->
+                        val overviewQuote = indexQuoteByName[selectedMarketIndex]
+                        listOf(
+                            "DAY HIGH" to (overviewQuote?.dayHigh?.let { "%.2f".format(it) } ?: "—"),
+                            "DAY LOW" to (overviewQuote?.dayLow?.let { "%.2f".format(it) } ?: "—"),
+                            "VOLUME" to (overviewQuote?.volume?.let { "%,d".format(it) } ?: "—")
+                        ).forEach { item ->
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.first, color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                 Text(item.second, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
