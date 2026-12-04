@@ -102,4 +102,28 @@ class CentralMarketEngineIntegrationTest {
         assertNull(stale.risk)
         assertNull(stale.advancedAi)
     }
+    @Test fun realtimeTickMergePreservesOlderRestHistoryAndUpdatesOnlyActiveCandle() {
+        val bucket = 1_800_000_000_000L
+        val history = (0 until 50).map { i ->
+            val timestamp = bucket - (50L - i) * 300_000L
+            NexoraMarketCandle(timestamp, 100.0 + i, 105.0 + i, 95.0 + i, 102.0 + i, 500.0 + i)
+        } + NexoraMarketCandle(bucket, 150.0, 155.0, 149.0, 152.0, 900.0)
+        val recentTickAggregation = listOf(
+            NexoraMarketCandle(bucket - 60_000L, 150.0, 156.0, 148.0, 154.0, 0.0),
+            NexoraMarketCandle(bucket, 154.0, 158.0, 153.0, 157.0, 0.0)
+        )
+
+        val merged = mergeLiveCandleHistory(history, recentTickAggregation, bucket)
+
+        assertEquals(51, merged.size)
+        assertEquals(history.first(), merged.first())
+        val active = merged.last()
+        assertEquals(bucket, active.timestampMs)
+        assertEquals(150.0, active.open, 0.001)
+        assertEquals(158.0, active.high, 0.001)
+        assertEquals(149.0, active.low, 0.001)
+        assertEquals(157.0, active.close, 0.001)
+        assertEquals(900.0, active.volume, 0.001)
+    }
+
 }
