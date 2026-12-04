@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install Worker dependencies
-        run: npm ci
+        run: npm install
       - name: Run Worker build and tests
         run: npm test
       - name: Build exact Wrangler deployment bundle
