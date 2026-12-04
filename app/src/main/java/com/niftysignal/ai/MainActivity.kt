@@ -681,7 +681,15 @@ private fun NexoraDashboard() {
                 GlassPanel(t, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(tr(language, "Technical Indicators"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "ENGINE VERIFIED" else "WAITING FOR VERIFIED DATA", color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                activeAnalysis?.isValid == true && verifiedRealtimeLive -> "ENGINE VERIFIED"
+                                activeAnalysis?.status == "STALE INDICATORS • NOT LIVE" -> "STALE INDICATORS • NOT LIVE"
+                                else -> "WAITING FOR VERIFIED DATA"
+                            },
+                            color = if (activeAnalysis?.isValid == true && verifiedRealtimeLive) t.positive else Color(0xFFFFB85C),
+                            fontSize = 8.sp, fontWeight = FontWeight.Bold
+                        )
                     }
                     listOf(
                         listOf("VWAP" to activeAnalysis?.vwap, "EMA 9" to activeAnalysis?.ema9, "EMA 21" to activeAnalysis?.ema21),
@@ -692,7 +700,12 @@ private fun NexoraDashboard() {
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(t.bg).border(1.dp, t.accent.copy(alpha = .22f), RoundedCornerShape(11.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(item.first, color = t.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                     Text(item.second?.let { "%.2f".format(it) } ?: "— —", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(if (activeAnalysis?.isValid == true) "CENTRAL ENGINE" else "NO VERIFIED FEED", color = MutedText, fontSize = 7.sp)
+                                    Text(
+                                        if (activeAnalysis?.isValid == true && verifiedRealtimeLive) "VERIFIED LIVE"
+                                        else if (activeAnalysis?.status == "STALE INDICATORS • NOT LIVE") "STALE • REFERENCE ONLY"
+                                        else "NO VERIFIED FEED",
+                                        color = MutedText, fontSize = 7.sp
+                                    )
                                 }
                             }
                         }
