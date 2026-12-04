@@ -390,6 +390,8 @@ async function handleSupplementalRequest(request: Request, env: Env): Promise<Re
             verified: !!q && Number.isFinite(Number(q.last_price)) && Number(q.last_price) > 0,
             ltp: q?.last_price ?? null,
             net_change: q?.net_change ?? null,
+            ohlc: q?.ohlc ?? null,
+            volume: q?.volume ?? null,
             last_trade_time: q?.last_trade_time ?? null,
           };
         });
