@@ -279,7 +279,7 @@ class MainActivity : FragmentActivity() {
                     val ltp = item.optDouble("ltp", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
                     val high = item.optDouble("day_high", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
                     val low = item.optDouble("day_low", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
-                    val volumeValue = item.optLong("volume", -1L).takeIf { it >= 0L }
+                    val volumeValue = item.optLong("volume", -1L).takeIf { it > 0L }
                     val exchangeTime = item.optLong("exchange_time_ms", -1L).takeIf { it > 0L }
                     if (ltp != null || high != null || low != null || volumeValue != null) {
                         add(IndianIndexQuote(
@@ -319,7 +319,7 @@ class MainActivity : FragmentActivity() {
         if (candles.isEmpty()) return
         val candleHigh = candles.maxOfOrNull { it.high }?.takeIf { it.isFinite() && it > 0.0 }
         val candleLow = candles.minOfOrNull { it.low }?.takeIf { it.isFinite() && it > 0.0 }
-        val candleVolume = candles.sumOf { it.volume.coerceAtLeast(0.0) }.toLong()
+        val candleVolume = candles.sumOf { it.volume.coerceAtLeast(0.0) }.toLong().takeIf { it > 0L }
         val lastCandle = candles.maxByOrNull { it.timestampMillis } ?: return
         val previous = (indianIndexQuotesState.value + cachedIndexQuotes())
             .firstOrNull { it.name == "NIFTY 50" }
@@ -334,7 +334,7 @@ class MainActivity : FragmentActivity() {
             ltp = previous?.ltp ?: lastCandle.close,
             dayHigh = previous?.dayHigh ?: snapshot.dayHigh ?: candleHigh,
             dayLow = previous?.dayLow ?: snapshot.dayLow ?: candleLow,
-            volume = previous?.volume ?: candleVolume,
+            volume = previous?.volume?.takeIf { it > 0L } ?: candleVolume,
             exchangeTimeMs = previous?.exchangeTimeMs ?: (lastCandle.timestampMillis + 300_000L),
             verified = false
         )
