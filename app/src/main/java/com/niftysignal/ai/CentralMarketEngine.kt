@@ -247,6 +247,50 @@ object CentralMarketEngine {
 
 
     /**
+     * Calculates indicator reference values from cached historical candles only.
+     * The result deliberately remains invalid so it cannot authorize signals or LIVE UI.
+     */
+    fun analyseStaleIndicators(candles: List<NexoraMarketCandle>): MarketAnalysis {
+        if (candles.size < MIN_CANDLES) return MarketAnalysis(false, "INSUFFICIENT STALE CANDLE HISTORY")
+        val sorted = candles.sortedBy { it.timestampMs }
+        if (sorted.any { !it.open.isFinite() || !it.high.isFinite() || !it.low.isFinite() ||
+                    !it.close.isFinite() || !it.volume.isFinite() || it.volume < 0.0 ||
+                    it.high < max(it.open, it.close) || it.low > min(it.open, it.close) || it.high < it.low }) {
+            return MarketAnalysis(false, "INVALID STALE OHLCV DATA")
+        }
+        val closes = sorted.map { it.close }
+        val ema9 = ema(closes, 9)
+        val ema21 = ema(closes, 21)
+        val rsi14 = rsi(closes, 14)
+        val vwapValue = vwap(sorted.takeLast(20))
+        val macdHistory = closes.indices.map { index ->
+            val window = closes.take(index + 1)
+            ema(window, 12) - ema(window, 26)
+        }
+        val macdLine = macdHistory.last()
+        val candle = sorted.last()
+        val range = max(candle.high - candle.low, 0.000001)
+        val atrValues = sorted.zipWithNext().takeLast(14).map { (a, b) ->
+            max(b.high - b.low, max(abs(b.high - a.close), abs(b.low - a.close)))
+        }
+        val atr = atrValues.average().takeIf { it.isFinite() && it > 0.0 } ?: range
+        val bullish = candle.close >= (candle.high + candle.low) / 2.0
+        val supertrend = if (bullish) (candle.high + candle.low) / 2.0 - 3.0 * atr
+            else (candle.high + candle.low) / 2.0 + 3.0 * atr
+        return MarketAnalysis(
+            isValid = false,
+            status = "STALE INDICATORS • NOT LIVE",
+            ema9 = ema9,
+            ema21 = ema21,
+            rsi14 = rsi14,
+            vwap = vwapValue,
+            macd = macdLine,
+            supertrend = supertrend,
+            supertrendBullish = bullish
+        )
+    }
+
+    /**
      * Runs every existing live-analysis feature from the same validated 5m/1m candle set.
      * Option-chain confirmation is optional input; Advanced AI remains WAIT until a
      * timestamped, verified option-chain snapshot with a valid underlying is supplied.
