@@ -476,7 +476,9 @@ private fun NexoraDashboard() {
                             Spacer(Modifier.width(5.dp))
                             Text(if (verifiedLive) "LIVE" else "NOT LIVE", color = if (verifiedLive) t.positive else Color(0xFFFFB85C), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
                         }
-                        Text(feedStatus.replace('_', ' '), color = MutedText, fontSize = 7.sp)
+                        // Never expose a raw transport status such as "LIVE" here:
+                        // the only LIVE label is gated by a fresh, verified WebSocket tick.
+                        Text(if (verifiedLive) "VERIFIED TICKS" else "FEED NOT VERIFIED", color = MutedText, fontSize = 7.sp)
                     }
                 }
 
