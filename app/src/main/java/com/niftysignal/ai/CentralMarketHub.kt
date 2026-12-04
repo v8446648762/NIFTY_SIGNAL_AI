@@ -158,9 +158,31 @@ object CentralMarketHub {
                 )
             }.takeLast(120)
             val key = "$instrument|$timeframe"
-            updatedCandles[key] = aggregated
+            val currentBucketStart = Math.floorDiv(exchangeTimeMs - anchor, duration) * duration + anchor
+            val liveBucket = aggregated.lastOrNull { it.timestampMs == currentBucketStart }
+            val previousHistory = updatedCandles[key].orEmpty()
+            // Keep REST candle history intact. WebSocket ticks may update only the
+            // currently-forming candle; rebuilding every timeframe from the short
+            // 1m tick buffer silently discarded older 5m history needed by indicators.
+            val mergedCandles = if (previousHistory.isEmpty()) {
+                aggregated
+            } else if (liveBucket == null) {
+                previousHistory
+            } else {
+                val previousCurrent = previousHistory.lastOrNull { it.timestampMs == currentBucketStart }
+                val updatedCurrent = if (previousCurrent == null) liveBucket else liveBucket.copy(
+                    open = previousCurrent.open,
+                    high = maxOf(previousCurrent.high, liveBucket.high),
+                    low = minOf(previousCurrent.low, liveBucket.low),
+                    volume = maxOf(previousCurrent.volume, liveBucket.volume)
+                )
+                (previousHistory.filterNot { it.timestampMs == currentBucketStart } + updatedCurrent)
+                    .sortedBy { it.timestampMs }
+                    .takeLast(120)
+            }
+            updatedCandles[key] = mergedCandles
             val analysis = CentralMarketEngine.analyse(
-                candles = aggregated,
+                candles = mergedCandles,
                 nowMs = receivedAtMs,
                 feedVerified = true,
                 timeframeMs = duration
