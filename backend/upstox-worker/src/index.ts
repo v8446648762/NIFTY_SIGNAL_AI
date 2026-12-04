@@ -1,4 +1,5 @@
-// MGrow read-only Worker: existing HTTPS routes and /ws relay deploy together to the same Worker.\nexport interface Env {
+// MGrow read-only Worker: existing HTTPS routes and /ws relay deploy together to the same Worker.
+export interface Env {
   UPSTOX_ANALYTICS_TOKEN: string;
   QUOTE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
