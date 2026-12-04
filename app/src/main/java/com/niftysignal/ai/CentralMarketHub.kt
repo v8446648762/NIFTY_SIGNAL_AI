@@ -22,6 +22,27 @@ data class CentralMarketSnapshot(
  * A trusted WebSocket/backend adapter must call publishVerifiedCandles().
  * No demo/cache values are promoted to verified market data.
  */
+internal fun mergeLiveCandleHistory(
+    previousHistory: List<NexoraMarketCandle>,
+    aggregatedFromRecentTicks: List<NexoraMarketCandle>,
+    currentBucketStart: Long
+): List<NexoraMarketCandle> {
+    val liveBucket = aggregatedFromRecentTicks.lastOrNull { it.timestampMs == currentBucketStart }
+    if (previousHistory.isEmpty()) return aggregatedFromRecentTicks.sortedBy { it.timestampMs }.takeLast(120)
+    if (liveBucket == null) return previousHistory.sortedBy { it.timestampMs }.takeLast(120)
+
+    val previousCurrent = previousHistory.lastOrNull { it.timestampMs == currentBucketStart }
+    val updatedCurrent = if (previousCurrent == null) liveBucket else liveBucket.copy(
+        open = previousCurrent.open,
+        high = maxOf(previousCurrent.high, liveBucket.high),
+        low = minOf(previousCurrent.low, liveBucket.low),
+        volume = maxOf(previousCurrent.volume, liveBucket.volume)
+    )
+    return (previousHistory.filterNot { it.timestampMs == currentBucketStart } + updatedCurrent)
+        .sortedBy { it.timestampMs }
+        .takeLast(120)
+}
+
 object CentralMarketHub {
     private val mutableState = MutableStateFlow(CentralMarketSnapshot())
     @Volatile private var optionChainSnapshot: OptionChainSnapshot? = null
@@ -159,27 +180,12 @@ object CentralMarketHub {
             }.takeLast(120)
             val key = "$instrument|$timeframe"
             val currentBucketStart = Math.floorDiv(exchangeTimeMs - anchor, duration) * duration + anchor
-            val liveBucket = aggregated.lastOrNull { it.timestampMs == currentBucketStart }
-            val previousHistory = updatedCandles[key].orEmpty()
-            // Keep REST candle history intact. WebSocket ticks may update only the
-            // currently-forming candle; rebuilding every timeframe from the short
-            // 1m tick buffer silently discarded older 5m history needed by indicators.
-            val mergedCandles = if (previousHistory.isEmpty()) {
-                aggregated
-            } else if (liveBucket == null) {
-                previousHistory
-            } else {
-                val previousCurrent = previousHistory.lastOrNull { it.timestampMs == currentBucketStart }
-                val updatedCurrent = if (previousCurrent == null) liveBucket else liveBucket.copy(
-                    open = previousCurrent.open,
-                    high = maxOf(previousCurrent.high, liveBucket.high),
-                    low = minOf(previousCurrent.low, liveBucket.low),
-                    volume = maxOf(previousCurrent.volume, liveBucket.volume)
-                )
-                (previousHistory.filterNot { it.timestampMs == currentBucketStart } + updatedCurrent)
-                    .sortedBy { it.timestampMs }
-                    .takeLast(120)
-            }
+            // Preserve REST history and let ticks update only the active candle.
+            val mergedCandles = mergeLiveCandleHistory(
+                previousHistory = updatedCandles[key].orEmpty(),
+                aggregatedFromRecentTicks = aggregated,
+                currentBucketStart = currentBucketStart
+            )
             updatedCandles[key] = mergedCandles
             val analysis = CentralMarketEngine.analyse(
                 candles = mergedCandles,
