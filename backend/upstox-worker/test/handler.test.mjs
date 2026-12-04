@@ -28,7 +28,7 @@ test("public NIFTY quote is rate-limited by client IP", async () => {
     headers: { "CF-Connecting-IP": "192.0.2.10" },
   }), env);
   assert.equal(response.status, 200);
-  assert.equal(limitedKey, "nifty-readonly:192.0.2.10");
+  assert.equal(limitedKey, "nifty-readonly:quote:192.0.2.10");
   const body = await response.json();
   assert.equal(body.data.last_price, 24123.5);
   assert.ok(Number.isFinite(Date.parse(body.quoteTimestamp)));
