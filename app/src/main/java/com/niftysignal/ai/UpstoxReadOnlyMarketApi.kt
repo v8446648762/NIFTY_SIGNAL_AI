@@ -15,6 +15,9 @@ data class IndianIndexQuote(
     val instrumentKey: String,
     val ltp: Double?,
     val netChange: Double?,
+    val dayHigh: Double? = null,
+    val dayLow: Double? = null,
+    val volume: Long? = null,
     val exchangeTimeMs: Long?,
     val verified: Boolean
 )
@@ -92,11 +95,15 @@ class UpstoxReadOnlyMarketApi(
                     val item = array.optJSONObject(i) ?: continue
                     val ltp = item.optDouble("ltp").takeIf { it.isFinite() && it > 0.0 }
                     val exchangeTime = parseExchangeTimeMs(item.opt("last_trade_time"))
+                    val ohlc = item.optJSONObject("ohlc")
+                    val dayHigh = ohlc?.optDouble("high")?.takeIf { it.isFinite() && it > 0.0 }
+                    val dayLow = ohlc?.optDouble("low")?.takeIf { it.isFinite() && it > 0.0 }
+                    val volume = item.optLong("volume", -1L).takeIf { it >= 0L }
                     val fresh = item.optBoolean("verified", false) && ltp != null &&
                         exchangeTime != null && now - exchangeTime in -5_000L..MAX_FRESH_MS
                     add(IndianIndexQuote(item.optString("name"), item.optString("instrument_key"), ltp,
                         item.optDouble("net_change").takeIf { it.isFinite() },
-                        exchangeTime, fresh))
+                        dayHigh, dayLow, volume, exchangeTime, fresh))
                 }
             }
             onIndices(values)
