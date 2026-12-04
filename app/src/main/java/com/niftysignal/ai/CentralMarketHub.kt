@@ -124,7 +124,7 @@ object CentralMarketHub {
         mutableState.value = old.copy(
             feedVerified = if (old.selectedInstrument == instrument) false else old.feedVerified,
             candlesByKey = old.candlesByKey + (key to cached),
-            analyses = old.analyses + (key to MarketAnalysis(false, "STALE • LAST AVAILABLE CANDLES")),
+            analyses = old.analyses + (key to CentralMarketEngine.analyseStaleIndicators(cached)),
             engineResults = old.engineResults + (instrument to CentralEngineBundle(null, null, null, null, null, null))
         )
     }
