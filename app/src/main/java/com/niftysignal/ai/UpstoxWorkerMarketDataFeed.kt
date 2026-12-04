@@ -81,7 +81,25 @@ class UpstoxWorkerMarketDataFeed : MarketDataFeed {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException("Market data server returned HTTP $code")
+                // Preserve the Worker error code so HTTP 429 can be traced to
+                // the Cloudflare client limiter or the upstream Upstox API.
+                val errorJson = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+                val errorCode = errorJson.optString("error").takeIf { it.isNotBlank() }
+                val upstreamStatus = errorJson.optInt("upstreamStatus", 0).takeIf { it > 0 }
+                val interval = errorJson.optString("interval").takeIf { it.isNotBlank() }
+                val retryAfter = errorJson.optInt("retryAfterSeconds", 0).takeIf { it > 0 }
+                val detail = errorJson.optString("upstreamDetail").takeIf { it.isNotBlank() }
+                val diagnostic = buildList {
+                    if (errorCode != null) add(errorCode)
+                    if (upstreamStatus != null) add("Upstox HTTP $upstreamStatus")
+                    if (interval != null) add("${interval}m candles")
+                    if (retryAfter != null) add("retry in ${retryAfter}s")
+                    if (detail != null) add(detail)
+                }.joinToString(" • ")
+                throw IllegalStateException(
+                    if (diagnostic.isNotBlank()) "Market data HTTP $code • $diagnostic"
+                    else "Market data server returned HTTP $code"
+                )
             }
             val root = JSONObject(body)
             if (!root.optString("provider").equals("upstox", ignoreCase = true)) {
