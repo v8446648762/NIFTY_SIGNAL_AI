@@ -177,6 +177,7 @@ class MainActivity : FragmentActivity() {
         override fun onSnapshot(snapshot: MarketDataSnapshot) {
             runOnUiThread {
                 if (snapshot.isStale) {
+                    updateNiftyQuoteFromCandleHistory(snapshot)
                     val staleFive = snapshot.fiveMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
                     val staleOne = snapshot.oneMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
                     CentralMarketHub.publishCachedCandles("NIFTY 50", "5m", staleFive)
@@ -187,6 +188,7 @@ class MainActivity : FragmentActivity() {
                     feedStatusState.value = snapshot.staleReason ?: "STALE MARKET DATA"
                     return@runOnUiThread
                 }
+                updateNiftyQuoteFromCandleHistory(snapshot)
                 val five = snapshot.fiveMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
                 val one = snapshot.oneMinuteCandles.map { NexoraMarketCandle(it.timestampMillis, it.open, it.high, it.low, it.close, it.volume) }
                 CentralMarketHub.publishVerifiedCandles("NIFTY 50", "5m", five, snapshot.receivedAtMillis, true)
@@ -310,6 +312,35 @@ class MainActivity : FragmentActivity() {
                 exchangeTimeMs = quote.exchangeTimeMs ?: old?.exchangeTimeMs
             )
         }.ifEmpty { previous.values.toList() }
+    }
+
+    private fun updateNiftyQuoteFromCandleHistory(snapshot: MarketDataSnapshot) {
+        val candles = snapshot.fiveMinuteCandles
+        if (candles.isEmpty()) return
+        val candleHigh = candles.maxOfOrNull { it.high }?.takeIf { it.isFinite() && it > 0.0 }
+        val candleLow = candles.minOfOrNull { it.low }?.takeIf { it.isFinite() && it > 0.0 }
+        val candleVolume = candles.sumOf { it.volume.coerceAtLeast(0.0) }.toLong()
+        val lastCandle = candles.maxByOrNull { it.timestampMillis } ?: return
+        val previous = (indianIndexQuotesState.value + cachedIndexQuotes())
+            .firstOrNull { it.name == "NIFTY 50" }
+        val updated = (previous ?: IndianIndexQuote(
+            name = "NIFTY 50",
+            instrumentKey = "NSE_INDEX|Nifty 50",
+            ltp = null,
+            netChange = null,
+            exchangeTimeMs = null,
+            verified = false
+        )).copy(
+            ltp = previous?.ltp ?: lastCandle.close,
+            dayHigh = previous?.dayHigh ?: snapshot.dayHigh ?: candleHigh,
+            dayLow = previous?.dayLow ?: snapshot.dayLow ?: candleLow,
+            volume = previous?.volume ?: candleVolume,
+            exchangeTimeMs = previous?.exchangeTimeMs ?: (lastCandle.timestampMillis + 300_000L),
+            verified = false
+        )
+        val merged = (indianIndexQuotesState.value.filterNot { it.name == "NIFTY 50" } + updated)
+        indianIndexQuotesState.value = merged
+        persistLastIndexQuotes(merged)
     }
 
     private fun persistLastIndexQuotes(quotes: List<IndianIndexQuote>) {
