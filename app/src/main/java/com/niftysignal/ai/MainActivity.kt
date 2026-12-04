@@ -566,6 +566,10 @@ private fun NexoraDashboard() {
                     }
                 }
 
+                val overviewQuote = indexQuoteByName[selectedMarketIndex]
+                val lastQuoteTime = overviewQuote?.exchangeTimeMs?.let {
+                    SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault()).format(Date(it))
+                } ?: "TIME UNAVAILABLE"
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.panel).border(1.dp, t.accent.copy(alpha = .65f), RoundedCornerShape(22.dp)).padding(17.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)
@@ -577,6 +581,16 @@ private fun NexoraDashboard() {
                             Text(selectedMarketIndex, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(if (analysisReady) "●  ANALYSIS READY" else "●  MARKET DATA UNAVAILABLE", color = if (analysisReady) t.positive else Color(0xFFFFB85C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("LAST AVAILABLE PRICE", color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(overviewQuote?.ltp?.let { "%.2f".format(it) } ?: "—", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("LAST DATA TIME", color = MutedText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(lastQuoteTime, color = t.accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -590,7 +604,6 @@ private fun NexoraDashboard() {
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(t.accent.copy(alpha = .2f)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        val overviewQuote = indexQuoteByName[selectedMarketIndex]
                         listOf(
                             "DAY HIGH" to (overviewQuote?.dayHigh?.let { "%.2f".format(it) } ?: "—"),
                             "DAY LOW" to (overviewQuote?.dayLow?.let { "%.2f".format(it) } ?: "—"),
