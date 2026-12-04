@@ -56,17 +56,18 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return json({ error: "upstox_token_not_configured" }, 503);
   }
   if (!env.QUOTE_LIMITER || typeof env.QUOTE_LIMITER.limit !== "function") return json({ error: "rate_limiter_not_configured" }, 503);
-  try {
-    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const rateLimit = await env.QUOTE_LIMITER.limit({ key: `nifty-readonly:${clientIp}` });
-    if (!rateLimit.success) return json({ error: "rate_limit_exceeded" }, 429, { "retry-after": "60" });
-  } catch { return json({ error: "rate_limiter_unavailable" }, 503); }
-
   if (url.pathname === "/v1/nifty/candles") {
     const now = Date.now();
     if (candleCache && now - candleCache.cachedAt <= CANDLE_CACHE_TTL_MS) {
       return json({ ...candleCache.body, cache: "hit" });
     }
+    // Cached read-only candles do not call Upstox; do not spend the upstream
+    // request budget (or return HTTP 429) for a cache hit.
+    try {
+      const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const rateLimit = await env.QUOTE_LIMITER.limit({ key: `nifty-readonly:candles:${clientIp}` });
+      if (!rateLimit.success) return json({ error: "rate_limit_exceeded", source: "cloudflare_quote_limiter" }, 429, { "retry-after": "60" });
+    } catch { return json({ error: "rate_limiter_unavailable" }, 503); }
     if (now < fiveMinuteRetryAfter) {
       const retryAfterSeconds = Math.max(1, Math.ceil((fiveMinuteRetryAfter - now) / 1000));
       if (candleCache && now - candleCache.cachedAt <= CANDLE_CACHE_MAX_STALE_MS) {
@@ -129,6 +130,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       candleFetchInFlight = null;
     }
   }
+
+  try {
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const rateLimit = await env.QUOTE_LIMITER.limit({ key: `nifty-readonly:quote:${clientIp}` });
+    if (!rateLimit.success) return json({ error: "rate_limit_exceeded", source: "cloudflare_quote_limiter" }, 429, { "retry-after": "60" });
+  } catch { return json({ error: "rate_limiter_unavailable" }, 503); }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
