@@ -98,7 +98,7 @@ class UpstoxReadOnlyMarketApi(
                     val ohlc = item.optJSONObject("ohlc")
                     val dayHigh = ohlc?.optDouble("high")?.takeIf { it.isFinite() && it > 0.0 }
                     val dayLow = ohlc?.optDouble("low")?.takeIf { it.isFinite() && it > 0.0 }
-                    val volume = item.optLong("volume", -1L).takeIf { it >= 0L }
+                    val volume = item.optLong("volume", -1L).takeIf { it > 0L }
                     val fresh = item.optBoolean("verified", false) && ltp != null &&
                         exchangeTime != null && now - exchangeTime in -5_000L..MAX_FRESH_MS
                     add(IndianIndexQuote(item.optString("name"), item.optString("instrument_key"), ltp,
